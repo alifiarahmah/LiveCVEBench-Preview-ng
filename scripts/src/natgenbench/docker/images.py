@@ -21,7 +21,7 @@ def write_task_state(path, data):
     write_json_atomic(path, data)
 
 
-def remove_task_images(journal, log):
+def remove_task_images(journal, log, docker_prefix=""):
     try:
         tags = json.loads(journal.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -29,8 +29,9 @@ def remove_task_images(journal, log):
     except (OSError, ValueError) as error:
         raise ConfigurationNeeded(f"Cannot read pending image tags in {journal}: {error}") from error
 
+    repos = "|".join(re.escape(repo) for repo in dict.fromkeys((docker_prefix or "natgen-bench", "natgen-bench")))
     pattern = (
-        rf"natgen-bench:{re.escape(journal.parent.name)}-[0-9a-f]{{32}}-"
+        rf"(?:{repos}):{re.escape(journal.parent.name)}-[0-9a-f]{{32}}-"
         r"(?:baseline|service-[0-9]+|natgen-base|transformed)"
     )
     if not isinstance(tags, list) or any(not isinstance(tag, str) or not re.fullmatch(pattern, tag) for tag in tags):
@@ -63,11 +64,11 @@ def remove_task_images(journal, log):
 
 
 @contextmanager
-def task_image_scope(state, log):
+def task_image_scope(state, log, docker_prefix=""):
     """Record task image tags before creation so cleanup can resume after an interruption."""
     journal = state / "pending-images.json"
-    remove_task_images(journal, log)
-    prefix = f"natgen-bench:{state.name}-{uuid4().hex}"
+    remove_task_images(journal, log, docker_prefix)
+    prefix = f"{docker_prefix or 'natgen-bench'}:{state.name}-{uuid4().hex}"
     tags = []
 
     def reserve_image(role):
@@ -84,7 +85,7 @@ def task_image_scope(state, log):
         raise
     finally:
         try:
-            remove_task_images(journal, log)
+            remove_task_images(journal, log, docker_prefix)
         except ConfigurationNeeded as error:
             if not task_failed:
                 raise

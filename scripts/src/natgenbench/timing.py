@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 from tempfile import NamedTemporaryFile
 
+from .config import trial_run_id
 from .utils.fs import read_json
 
 
@@ -41,8 +42,8 @@ def elapsed(start, end):
     return None
 
 
-def tb_times(run, stage, model, task):
-    path = run / "tasks" / task / stage / model.rsplit("/", 1)[-1] / "run_metadata.json"
+def tb_times(run, stage, model, task, docker_prefix=""):
+    path = run / "tasks" / task / stage / trial_run_id(model, docker_prefix) / "run_metadata.json"
     if not path.is_file():
         return None, None
     record = read_record(path)
@@ -62,7 +63,8 @@ def reused_baseline_times(path):
     }
 
 
-def task_times(run, task, models, *, status="", preparation=None, skip_baseline=False, reused=None):
+def task_times(run, task, models, *, status="", preparation=None, skip_baseline=False, reused=None,
+               docker_prefix=""):
     """Return three durations for each model. Preparation is shared by the task."""
     if status == "needs-review":
         return dict.fromkeys(models, (SKIPPED,) * 3)
@@ -79,9 +81,9 @@ def task_times(run, task, models, *, status="", preparation=None, skip_baseline=
     variants = {}
     for model in dict.fromkeys([*phase_models, *models]):
         if not skip_baseline and reused is None:
-            baseline[model] = tb_times(run, "baseline", model, task)
+            baseline[model] = tb_times(run, "baseline", model, task, docker_prefix)
         if not variant_skipped:
-            variants[model] = tb_times(run, "natgen", model, task)
+            variants[model] = tb_times(run, "natgen", model, task, docker_prefix)
 
     # The runner evaluates the models sequentially, in selection order.
     start = baseline[phase_models[-1]][1] if baseline else None
@@ -162,7 +164,7 @@ def regenerate(run):
         timings[task] = task_times(
             run, task, models, status=status,
             preparation=transform.get("preparation_timing"), skip_baseline="baseline" not in rows[0],
-            reused=reused or None,
+            reused=reused or None, docker_prefix=checkpoint.get("docker_prefix", ""),
         )
     write_time_csv(run, timings)
 

@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 import sys
 from uuid import uuid4
 
@@ -45,7 +46,13 @@ def bench(argv=None):
     parser.add_argument("--run-dir", type=Path,
                         help="Reuse an existing run directory so completed tasks are skipped")
     parser.add_argument("--tb", type=Path, help="Terminal-Bench executable (defaults to the active venv, then .venv-tb)")
+    parser.add_argument("--docker-prefix",
+                        help="Prefix for Docker image repositories and Terminal-Bench run IDs so images and containers identify this run (default: none)")
     args = parser.parse_args(argv)
+    docker_prefix = args.docker_prefix or ""
+    if docker_prefix and not re.fullmatch(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?", docker_prefix):
+        parser.error("--docker-prefix must be lowercase letters, digits, dots, dashes or underscores, "
+                     "starting and ending with a letter or digit (for example: xyz)")
 
     if args.fixture and (args.profiles or args.checks):
         parser.error("--fixture uses its bundled profiles and checks")
@@ -97,6 +104,8 @@ def bench(argv=None):
         run = args.output.resolve() / run_id()
         run.mkdir(mode=0o700, parents=True)
     print(f"Run directory: {run}", flush=True)
+    if docker_prefix:
+        print(f"Docker prefix: {docker_prefix}", flush=True)
     print(selection_summary(tasks), flush=True)
     if runnable:
         print(f"Agent: OpenCode {OPENCODE_VERSION}", flush=True)
@@ -105,6 +114,7 @@ def bench(argv=None):
             tb, tasks, profiles, run, api_key,
             fixture=args.fixture, models=models,
             skip_baseline=args.skip_baseline, reuse_baseline=args.reuse_baseline,
+            docker_prefix=docker_prefix,
         )
     except ConfigurationNeeded as error:
         print(f"Aborting: {error}", file=sys.stderr, flush=True)

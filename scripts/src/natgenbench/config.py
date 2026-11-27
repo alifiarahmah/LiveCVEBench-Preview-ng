@@ -37,3 +37,7 @@ TASK_ERRORS = (ConfigurationNeeded, CommandFailed, OSError, ValueError, yaml.YAM
 def model_short(model):
     """Return the directory-safe name of a model key or OpenRouter model ID."""
     return model.rsplit("/", 1)[-1]
+
+
+def trial_run_id(model, docker_prefix=""):
+    return f"{docker_prefix}_{model_short(model)}" if docker_prefix else model_short(model)

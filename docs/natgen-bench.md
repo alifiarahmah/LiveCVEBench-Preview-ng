@@ -117,6 +117,11 @@ suite report `needs-review` until they are added:
 # Maximum trials: 20 (baseline and NatGen)
 ```
 
+`--docker-prefix PREFIX` names Docker image repositories and Terminal-Bench run
+IDs after the run's owner, so images and containers are identifiable on a shared
+server. Images become `PREFIX:<task>-<uuid>-<role>`; containers embed it as
+`cve-2025-10116-1-of-1-PREFIX_<model-short>`; omit it to keep the default naming.
+
 To add reviewed checks without changing Python, use `--checks PATH` to load
 a YAML mapping keyed by task ID. It extends the built-in catalog, and entries
 in the supplied file take precedence. Each entry has an `input_digest` and a

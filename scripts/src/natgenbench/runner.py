@@ -13,7 +13,7 @@ from .utils.fs import write_json_atomic
 from .utils.process import ConfigurationNeeded
 from . import layout, timing
 from .config import (
-    COMPARISONS, COMPLETED, MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, model_short,
+    COMPARISONS, COMPLETED, MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, trial_run_id,
 )
 from .docker.compose import prepare_task
 from .docker.images import docker_down, docker_health, task_image_scope, write_task_state
@@ -74,14 +74,14 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
     return BenchRun(results, raw if raw.is_file() else None, error)
 
 
-def evaluate_stage(tb, stage, task, run, api_key, runs):
+def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix=""):
     grades = {}
     stage_dir = layout.stage_dir(run, task.name, stage)
     for model, aggregate in runs.items():
         docker_health(layout.docker_log(run))
         result = benchmark(
             tb, stage, model, stage_dir, stage_dir, api_key,
-            run_id=model_short(model), task_ids=[task.name],
+            run_id=trial_run_id(model, docker_prefix), task_ids=[task.name],
         )
         if docker_down(result.error):
             raise ConfigurationNeeded(f"Docker became unavailable: {result.error}")
@@ -91,7 +91,8 @@ def evaluate_stage(tb, stage, task, run, api_key, runs):
     return grades
 
 
-def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, fixture, do_baseline):
+def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, fixture, do_baseline,
+             docker_prefix=""):
     state = layout.task_dir(run, task.name)
     state.mkdir(parents=True, exist_ok=True)
     baseline_ds = layout.stage_dir(run, task.name, "baseline")
@@ -99,7 +100,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
     done_file = layout.checkpoint(run, task.name)
 
     # Keep each task's images through its last trial, then remove its tags.
-    with task_image_scope(state, layout.docker_log(run)) as reserve_image:
+    with task_image_scope(state, layout.docker_log(run), docker_prefix) as reserve_image:
         if saved is not None:
             task.baseline_image = saved.get("baseline_image", "")
             task.baseline_id = saved.get("baseline_id", "")
@@ -126,11 +127,12 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
         record = {
             "task": task.name, "task_path": str(task.path), "grading_fingerprint": task.grading_fingerprint,
             "baseline_image": task.baseline_image, "baseline_id": task.baseline_id, "baseline": {}, "natgen": {},
+            "docker_prefix": docker_prefix,
         }
         if task.review is not None:
             record["grading"] = "functional-only"
         if do_baseline:
-            record["baseline"] = evaluate_stage(tb, "baseline", task, run, api_key, baseline)
+            record["baseline"] = evaluate_stage(tb, "baseline", task, run, api_key, baseline, docker_prefix)
 
         preparation_started = datetime.now(timezone.utc).isoformat()
         directory = layout.natgen_dir(run, task.name)
@@ -157,16 +159,16 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
         if docker_down(transform_reason):
             raise ConfigurationNeeded(f"Docker became unavailable: {transform_reason}")
         if task.transform["status"] in COMPARISONS:
-            record["natgen"] = evaluate_stage(tb, "natgen", task, run, api_key, transformed)
+            record["natgen"] = evaluate_stage(tb, "natgen", task, run, api_key, transformed, docker_prefix)
 
         record["transform"] = task.transform
         write_task_state(done_file, record)
 
 
 def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
-            skip_baseline=False, reuse_baseline=None):
+            skip_baseline=False, reuse_baseline=None, docker_prefix=""):
     runnable = [task for task in tasks if not task.review_error]
-    checkpoints = {task.name: checkpoint_for(task, run) for task in runnable}
+    checkpoints = {task.name: checkpoint_for(task, run, docker_prefix) for task in runnable}
     baseline = {model: BenchRun() for model in models}
     transformed = {model: BenchRun() for model in models}
     do_baseline = reuse_baseline is None and not skip_baseline
@@ -187,12 +189,13 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
         docker_health(layout.docker_log(run))
         if reuse_baseline is not None:
             names = {task.name for task in runnable}
-            baseline = load_baseline_results(reuse_baseline, models, names)
+            prefix = reused_baseline_prefix(reuse_baseline, names)
+            baseline = load_baseline_results(reuse_baseline, models, names, prefix)
             reused_times = {}
             for model in models:
                 merged = {}
                 for name in sorted(names):
-                    path = layout.trial_results(reuse_baseline, name, "baseline", model)
+                    path = layout.trial_results(reuse_baseline, name, "baseline", model, prefix)
                     merged.update(timing.reused_baseline_times(path))
                 reused_times[MODELS[model]] = merged
         for name, saved in checkpoints.items():
@@ -201,16 +204,18 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
                 timings[name] = timing.task_times(
                     run, name, model_names, status=transform.get("status", ""),
                     preparation=transform.get("preparation_timing"), skip_baseline=natgen_only, reused=reused_times,
+                    docker_prefix=docker_prefix,
                 )
         for task in runnable:
             run_task(
                 tb, task, profiles, run, api_key, baseline, transformed, checkpoints[task.name],
-                fixture=fixture, do_baseline=do_baseline,
+                fixture=fixture, do_baseline=do_baseline, docker_prefix=docker_prefix,
             )
             if checkpoints[task.name] is None:
                 timings[task.name] = timing.task_times(
                     run, task.name, model_names, status=preparation_status(task),
                     preparation=task.transform.get("preparation_timing"), skip_baseline=natgen_only, reused=reused_times,
+                    docker_prefix=docker_prefix,
                 )
             timing.write_time_csv(run, timings)
     finally:
@@ -229,14 +234,23 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
     ))
 
 
-def load_baseline_results(run_dir, models, task_names):
+def reused_baseline_prefix(run_dir, task_names):
+    done = next(
+        (load_done(layout.checkpoint(run_dir, name)) for name in sorted(task_names)
+         if layout.checkpoint(run_dir, name).is_file()),
+        None,
+    )
+    return done.get("docker_prefix", "") if isinstance(done, dict) else ""
+
+
+def load_baseline_results(run_dir, models, task_names, docker_prefix=""):
     run_dir = Path(run_dir).resolve()
     results = {}
     for model in models:
         merged = {}
         paths = []
         for task in sorted(task_names):
-            path = layout.trial_results(run_dir, task, "baseline", model)
+            path = layout.trial_results(run_dir, task, "baseline", model, docker_prefix)
             if not path.is_file():
                 raise ConfigurationNeeded(f"Baseline results not found: {path}")
             raw = json.loads(path.read_text())
@@ -259,11 +273,12 @@ def load_done(path):
     return saved if isinstance(saved, dict) else None
 
 
-def checkpoint_for(task, run):
+def checkpoint_for(task, run, docker_prefix):
     saved = load_done(layout.checkpoint(run, task.name))
     if saved is not None and (
         saved.get("task_path") != str(task.path)
         or saved.get("grading_fingerprint") != task.grading_fingerprint
+        or saved.get("docker_prefix", "") != docker_prefix
     ):
         raise ConfigurationNeeded(
             f"{task.name}: checkpoint cannot be verified against this task and its grading inputs. "
