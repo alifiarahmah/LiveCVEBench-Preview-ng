@@ -43,6 +43,33 @@ tb run --dataset-path tasks/LiveCVEBench-verified
 
 Use the same local Docker engine and target platform for both builds. The verified tasks that use the shared environment copy one reusable layer containing `uv`, Python, `pytest`, and `requests`. Their runners invoke the bundled `pytest` inside the task container, so the shared environment needs no package downloads during evaluation. Scripts can still run in preexisting task images through their original setup. Tasks that require additional packages or a particular Python environment use their own setup.
 
+### Timing the three-task pilot
+
+Run the comparison from the repository root with PyYAML and Terminal Bench available:
+
+```bash
+python scripts/compare_verified_pilot.py --output-dir /tmp/verified-pilot-results
+```
+
+The three pilot tasks use private images under `ghcr.io/alifiarahmah`. Sign in to GHCR with package read access before running the comparison. The original client build recipes are in each pilot task's `Dockerfile.build`.
+
+Use `--local-images` to compare locally built `verified-pilot-v1` image tags. Use `--tb` to select a Terminal Bench executable outside `PATH`. The script preloads the images, runs three paired repetitions by default, and writes the raw results and `summary.json`. It uses the checked-in fixes and the same tests in both variants. Median suite and test times are reported only when every run passes with matching test outcomes.
+
+### Timing all verified tasks
+
+Use Python 3.9 or newer to read timings recorded by Terminal Bench. Locate runs with `find runs -type f -name run_metadata.json`. Set `BASELINE_RUN_DIR` and `BAKED_RUN_DIR` to the parent directories of the corresponding files. Each completed run also contains `results.json`.
+
+```bash
+python3 scripts/time_verified_suite.py \
+  --baseline "${BASELINE_RUN_DIR:?Set BASELINE_RUN_DIR to the baseline run directory}" \
+  --baked "${BAKED_RUN_DIR:?Set BAKED_RUN_DIR to the baked run directory}" \
+  --output-dir /tmp/verified-suite-timings
+```
+
+Omit `--baked` for a single run. Add `--watch` to start the reporter before the runs finish. Terminal Bench runs separately. Without `--watch`, the script writes a snapshot immediately.
+
+`tasks.csv` includes every verified task, its test setup in the current checkout, attempt counts, and median trial and test-phase durations in seconds. Positive seconds saved means the baked run finished faster. `summary.json` uses the harness start and end timestamps for suite wall time, including overlapping trials only once. The reporter returns a nonzero exit status for incomplete or failed runs, mismatched test outcomes, or incompatible run settings. It reports a suite-wide speedup only for a complete matching pair.
+
 ### Core Modification Categories
 
 | Dimension | Modification Summary |
