@@ -2,7 +2,7 @@
 
 Run the commands from the repository root with the NatGen virtual environment
 active. The Docker runner uses the same parser and Python packages as
-`scripts/natgen_transform.py`, plus PyYAML. Use a Docker builder that shares
+`scripts/natgen_bench.py transform`, plus PyYAML. Use a Docker builder that shares
 the local Docker image store.
 
 The adapter loads the transformation classes and their tokenizers directly
@@ -12,7 +12,7 @@ checks the result with the local tree-sitter parser.
 ```bash
 source .venv/bin/activate
 uv pip install --python .venv/bin/python PyYAML
-python scripts/natgen_docker.py --discover-only
+python scripts/natgen_bench.py docker --discover-only
 ```
 
 Discovery lists the baseline Dockerfile or image for each task. It reads the
@@ -22,7 +22,7 @@ task configuration without pulling images or starting containers. Without
 Select a task and extract its changes for review.
 
 ```bash
-python scripts/natgen_docker.py --task TASK_DIRECTORY --transform-only
+python scripts/natgen_bench.py docker --task TASK_DIRECTORY --transform-only
 ```
 
 Omit `--transform-only` to build the derived image. Omit `--task` to process
@@ -46,7 +46,7 @@ my-python-task:
 ```
 
 ```bash
-python scripts/natgen_docker.py --task my-python-task \
+python scripts/natgen_bench.py docker --task my-python-task \
   --profiles profiles.yaml --repository-source --transform-only
 ```
 

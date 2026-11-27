@@ -12,10 +12,12 @@ import shutil
 
 import yaml
 
-import natgen_docker as natgen
+from .utils.fs import load_mapping
+from .utils.process import ConfigurationNeeded
+from .docker.profiles import COMPOSE_FILES, profile_for
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 VERIFIED_SUITE = ROOT / "tasks/LiveCVEBench-verified"
 VERIFIED_CHECKS = ROOT / "examples/natgen-bench/verified-checks.yaml"
 TASK_SPEC = Path("task.yaml")
@@ -58,7 +60,7 @@ class Task:
 
 def load_reviews(path):
     reviews = {}
-    for name, entry in natgen.load_mapping(path).items():
+    for name, entry in load_mapping(path).items():
         if not isinstance(name, str) or not TASK_ID.fullmatch(name) or not isinstance(entry, dict):
             raise ValueError(f"{path}: invalid reviewed task entry {name!r}")
         digest = entry.get("input_digest")
@@ -77,8 +79,8 @@ def load_reviews(path):
                 or (instruction is not None and (not isinstance(instruction, str) or not instruction.strip()))):
             raise ValueError(f"{path}: invalid reviewed inputs for {name}")
         try:
-            profile = natgen.profile_for({name: profile}, name, repository_source=True, discover_roots=True)
-        except natgen.ConfigurationNeeded as error:
+            profile = profile_for({name: profile}, name, repository_source=True, discover_roots=True)
+        except ConfigurationNeeded as error:
             raise ValueError(f"{path}: invalid profile for {name}: {error}") from error
         reviews[name] = Review(digest, tuple(tests), instruction, profile, shared_digest)
     return reviews
@@ -136,7 +138,7 @@ def select_tasks(dataset, selected=(), include=(), exclude=(), *, checks=None, f
             elif any(path.is_relative_to(suite_path) for suite_path in bundled):
                 raise ValueError("No reviewed functional checks for this task")
             task.grading_fingerprint = grading_fingerprint(task)
-        except (natgen.ConfigurationNeeded, OSError, ValueError, SyntaxError, yaml.YAMLError) as error:
+        except (ConfigurationNeeded, OSError, ValueError, SyntaxError, yaml.YAMLError) as error:
             task.review_error = str(error)
         tasks.append(task)
     return tasks
@@ -168,7 +170,7 @@ def reviewed_task_inputs(task):
     files = [task.path / relative for relative in REVIEWED_FILES]
     if (task.path / TESTS).is_symlink() or any(path.is_symlink() or not path.is_file() for path in files):
         raise ValueError("Review requires regular task, test, runner, and Compose files")
-    if any((task.path / name).exists() for name in natgen.COMPOSE_FILES if name != COMPOSE.name):
+    if any((task.path / name).exists() for name in COMPOSE_FILES if name != COMPOSE.name):
         raise ValueError("Review requires a single Compose file")
     contents = [path.read_text(encoding="utf-8") for path in files]
     digest = sha256("\0".join(contents).encode("utf-8")).hexdigest()
@@ -208,7 +210,7 @@ def patch_only_files(task):
         raise ValueError("Task prompts and checks must be regular files inside the task")
     if any(path.name.lower() in ACTIVE_CHECKS for path in entries):
         raise ValueError("Task requires a reviewed functional check entry")
-    if natgen.load_mapping(spec).get("category") != "bug-fix":
+    if load_mapping(spec).get("category") != "bug-fix":
         raise ValueError("Reviewed patch-only tasks require category: bug-fix")
     return [path for path in entries if path.is_file()]
 
@@ -261,6 +263,6 @@ def stage_transformed(task, baseline_dataset, transformed_dataset):
     target = transformed_dataset / task.name
     shutil.copytree(baseline_dataset / task.name, target)
     path = target / COMPOSE
-    compose = natgen.load_mapping(path)
+    compose = load_mapping(path)
     compose["services"]["client"]["image"] = task.transform["image"]
     path.write_text(yaml.safe_dump(compose, sort_keys=False), encoding="utf-8")

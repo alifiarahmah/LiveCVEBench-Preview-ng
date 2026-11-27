@@ -1,12 +1,18 @@
-"""Write time.csv for a NatGen benchmark run, including runs moved after completion."""
+"""Write time.csv for a NatGen benchmark run, including runs moved after completion.
+
+Also reports suite timings from raw Terminal Bench run directories:
+
+    python scripts/natgen_bench.py time --baseline RUN --baked RUN --output-dir DIR
+"""
 
 import argparse
 import csv
 from datetime import datetime, timezone
-from glob import escape
-import json
 from pathlib import Path
+import sys
 from tempfile import NamedTemporaryFile
+
+from .utils.fs import read_json
 
 
 COLUMNS = ("task", "model", "baseline_tb", "natgen_preparation", "natgen_tb")
@@ -15,11 +21,7 @@ BUILD_OK = {"validated", "built-unverified"}
 
 
 def read_record(path):
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (FileNotFoundError, ValueError):
-        return {}
+    return read_json(path)
 
 
 def timestamp(value):
@@ -40,15 +42,9 @@ def elapsed(start, end):
 
 
 def tb_times(run, stage, model, task):
-    suffix = f"-{stage}-{model.rsplit('/', 1)[-1]}-{task}"
-    directory = run / "terminal-bench"
-    path = directory / (run.name + suffix) / "run_metadata.json"
-    if not path.exists():
-        # The trial directory retains the original run name after a move.
-        matches = list(directory.glob(f"*{escape(suffix)}/run_metadata.json"))
-        if len(matches) != 1:
-            return None, None
-        path = matches[0]
+    path = run / "tasks" / task / stage / model.rsplit("/", 1)[-1] / "run_metadata.json"
+    if not path.is_file():
+        return None, None
     record = read_record(path)
     return timestamp(record.get("start_time")), timestamp(record.get("end_time"))
 
@@ -171,12 +167,33 @@ def regenerate(run):
     write_time_csv(run, timings)
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run_dir", type=Path, help="Run directory containing results.csv")
-    args = parser.parse_args()
+    parser.add_argument("run_dir", type=Path, nargs="?", help="Run directory containing results.csv")
+    parser.add_argument("--baseline", type=Path, help="Terminal Bench run directory to time as a suite")
+    parser.add_argument("--baked", type=Path, help="Second run directory for a paired comparison")
+    parser.add_argument("--output-dir", type=Path, help="Destination for tasks.csv and summary.json")
+    parser.add_argument("--watch", action="store_true", help="Wait for run completion before writing the report")
+    args = parser.parse_args(argv)
+    if args.baseline is not None:
+        if args.run_dir is not None or args.output_dir is None:
+            parser.error("--baseline needs --output-dir and no run_dir")
+        from .report.suite import main as suite_main
+
+        return suite_main([
+            "--baseline", str(args.baseline), "--output-dir", str(args.output_dir),
+            *(["--baked", str(args.baked)] if args.baked else []),
+            *(["--watch"] if args.watch else []),
+        ])
+    if args.run_dir is None:
+        parser.error("Give a run directory, or --baseline with --output-dir")
     try:
         regenerate(args.run_dir.resolve())
     except (OSError, KeyError, csv.Error) as error:
         parser.exit(1, f"Could not generate time.csv: {error}\n")
     print(args.run_dir / "time.csv")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

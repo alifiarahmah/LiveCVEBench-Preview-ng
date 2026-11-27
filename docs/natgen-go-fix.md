@@ -2,9 +2,9 @@
 
 ## Symptom
 
-`scripts/natgen_transform.py` silently skips every Go file. The manifest reports
-`files_transformed: 0` for a tree that clearly contains transformable `if/else`
-blocks.
+`scripts/natgen_bench.py transform` silently skips every Go file. The manifest
+reports `files_transformed: 0` for a tree that clearly contains transformable
+`if/else` blocks.
 
 ## Cause
 
@@ -46,16 +46,25 @@ gets `PythonProcessor.beautify_python_code`:
    declarations, so the flattened token stream becomes valid Go again.
 3. Leave everything else alone — do not attempt full gofmt-style formatting.
 
-The relevant hook in `scripts/natgen_transform.py` is the block that currently
-reads:
+The relevant hook is `transform_once` in
+`scripts/src/natgenbench/transform/engine.py`. The vendor token stream is
+projected back onto source text by `project_tokens`, which refuses any edit that
+would fuse tokens or drop trivia:
 
 ```python
-candidate = tokens
-if language == "python":
-    candidate = PythonProcessor.beautify_python_code(tokens.split()).expandtabs(4)
+candidate = project_tokens(data, root, original, modified)
+if candidate is not None:
+    # A deletion or insertion at a token boundary can fuse tokens.
+    tokens = tokenize(candidate.encode(), source_parser(language).parse_code(candidate))
+    if isinstance(tokens, tuple):
+        tokens = tokens[0]
+    if [w for token in tokens for w in token.split()] != modified:
+        return None
 ```
 
-A `language == "go"` branch belongs beside it.
+A `language == "go"` branch belongs beside the `comparison_swap` and
+`php_local_rename` special cases at the top of that function, repairing the
+flattened stream before it reaches `project_tokens`.
 
 ## Why not fix it upstream
 

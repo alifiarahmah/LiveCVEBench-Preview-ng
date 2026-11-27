@@ -45,22 +45,23 @@ Use the same local Docker engine and target platform for both builds. The verifi
 
 ### Timing the three-task pilot
 
-Run the comparison from the repository root with PyYAML and Terminal Bench available:
+The three-task pilot is superseded by the ten-task comparison in
+`scripts/compare_first_ten_tools.py`, which measures the same original-versus-baked
+test environment with the real agent:
 
 ```bash
-python scripts/compare_verified_pilot.py --output-dir /tmp/verified-pilot-results
+python scripts/compare_first_ten_tools.py --run-dir /tmp/first-ten-tools
 ```
 
-The three pilot tasks use private images under `ghcr.io/alifiarahmah`. Sign in to GHCR with package read access before running the comparison. The original client build recipes are in each pilot task's `Dockerfile.build`.
-
-Use `--local-images` to compare locally built `verified-pilot-v1` image tags. Use `--tb` to select a Terminal Bench executable outside `PATH`. The script preloads the images, runs three paired repetitions by default, and writes the raw results and `summary.json`. It uses the checked-in fixes and the same tests in both variants. Median suite and test times are reported only when every run passes with matching test outcomes.
+The pilot's private images under `ghcr.io/alifiarahmah` and its
+`Dockerfile.build` recipes remain in the task directories for reference.
 
 ### Timing all verified tasks
 
 Use Python 3.9 or newer to read timings recorded by Terminal Bench. Locate runs with `find runs -type f -name run_metadata.json`. Set `BASELINE_RUN_DIR` and `BAKED_RUN_DIR` to the parent directories of the corresponding files. Each completed run also contains `results.json`.
 
 ```bash
-python3 scripts/time_verified_suite.py \
+python3 scripts/natgen_bench.py time \
   --baseline "${BASELINE_RUN_DIR:?Set BASELINE_RUN_DIR to the baseline run directory}" \
   --baked "${BAKED_RUN_DIR:?Set BAKED_RUN_DIR to the baked run directory}" \
   --output-dir /tmp/verified-suite-timings

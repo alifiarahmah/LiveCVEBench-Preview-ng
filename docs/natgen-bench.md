@@ -9,7 +9,7 @@ NatGen installation on Moon.
 
 ```bash
 ssh Moon 'mkdir -p ~/LiveCVEBench-Preview/{scripts,examples,docs}'
-scp scripts/natgen_bench.py scripts/natgen_bench_tasks.py scripts/natgen_docker.py scripts/natgen_transform.py \
+scp -r scripts/src scripts/natgen_bench.py \
   Moon:LiveCVEBench-Preview/scripts/
 scp -r examples/natgen-bench Moon:LiveCVEBench-Preview/examples/
 scp docs/natgen-bench.md Moon:LiveCVEBench-Preview/docs/
@@ -107,6 +107,16 @@ without reviewed checks are reported as `needs-review` before image preparation.
 Catalog grades measure normal application behavior. Patch effectiveness is
 outside the grading scope.
 
+The bundled catalog covers the first ten tasks. The remaining tasks in the
+suite report `needs-review` until they are added:
+
+```bash
+.venv/bin/python scripts/natgen_bench.py --first-ten-verified \
+  --model deepseek-v4.1-flash --dry-run
+# Selected: 10. Runnable: 10. Needs review: 0.
+# Maximum trials: 20 (baseline and NatGen)
+```
+
 To add reviewed checks without changing Python, use `--checks PATH` to load
 a YAML mapping keyed by task ID. It extends the built-in catalog, and entries
 in the supplied file take precedence. Each entry has an `input_digest` and a
@@ -120,6 +130,23 @@ endings to LF and join the file contents with a NUL character. Review the
 repair prompt, test setup, Compose configuration, and selected functional
 tests before recording the digest. The staged runner preserves the setup
 before its `uv run pytest` invocation and runs the selected checks.
+
+Tasks that use the shared pytest tools record that digest as
+`shared_tools_digest` instead, and keep the equivalent `uv run pytest` form as
+`input_digest`. The staged runner then keeps the `"${pytest_command[@]}"`
+invocation. Recompute both after editing any of the four files:
+
+```bash
+.venv/bin/python - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+
+task = Path("tasks/LiveCVEBench-verified/cve-2025-10116")
+files = ("task.yaml", "run-tests.sh", "tests/test_func.py", "docker-compose.yaml")
+contents = [(task / name).read_text(encoding="utf-8") for name in files]
+print(sha256("\0".join(contents).encode()).hexdigest())
+PY
+```
 
 ## Read the results
 
@@ -148,9 +175,12 @@ the baseline grade and record the reason. The driver writes both reports
 before returning a nonzero status for incomplete runnable pairs or runner
 errors. A selection with zero runnable tasks also exits nonzero.
 
-The summary links to raw Terminal-Bench results and NatGen manifests. Console
-logs and trial artifacts are under `terminal-bench/`. NatGen diffs and coverage
-reports are under `natgen/<task-id>/`.
+The summary links to raw Terminal-Bench results and NatGen manifests. Each
+task's trial artifacts live under `tasks/<task-id>/<stage>/<model>/`, next to
+the staged dataset in `tasks/<task-id>/<stage>/<task-id>/`. That directory holds
+`panes/`, `sessions/`, `commands.txt`, `results.json`, and the console log at
+`tasks/<task-id>/<stage>/<model>.log`. NatGen diffs and coverage reports are
+under `natgen/<task-id>/`.
 
 The runner refreshes `time.csv` after each task and on exit. Each task/model row
 shows baseline TB time, shared NatGen preparation time, and variant TB time in
@@ -162,5 +192,5 @@ Each model's total uses unrounded durations. To regenerate the table from a
 completed run, even after renaming its folder, run:
 
 ```bash
-python3 scripts/natgen_bench_time.py runs/natgen-bench/RUN_ID
+python3 scripts/natgen_bench.py time runs/natgen-bench/RUN_ID
 ```

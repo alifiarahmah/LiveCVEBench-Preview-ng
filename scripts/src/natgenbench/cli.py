@@ -1,0 +1,158 @@
+"""Command line entry point for the NatGen benchmark."""
+
+import argparse
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+from uuid import uuid4
+
+from .utils.fs import load_mapping
+from .utils.process import ConfigurationNeeded
+from .config import FIXTURE, FUNCTIONAL_GRADING_NOTE, MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS
+from .report.results import selection_summary
+from .runner import benchmark_environment, execute
+from .tasks import NEEDS_REVIEW, VERIFIED_SUITE, select_tasks
+
+
+def run_id():
+    return datetime.now(timezone.utc).strftime("%Y%m%dt%H%M%Sz") + "-" + uuid4().hex[:8]
+
+
+def bench(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="natgen_bench.py", description=__doc__,
+        epilog="Other commands: time, docker, transform. Run 'natgen_bench.py help' for details.",
+    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--fixture", action="store_true", help="Run the included harmless inventory task")
+    source.add_argument("--first-ten-verified", action="store_true",
+                        help="Run reviewed functional checks for the first ten LiveCVEBench-verified tasks")
+    source.add_argument("--dataset", "--dataset-path", dest="dataset", type=Path,
+                        help="Terminal-Bench task directory or dataset containing task directories")
+    parser.add_argument("--checks", type=Path, help="YAML catalog of additional reviewed functional checks")
+    parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings for the reviewed dataset")
+    parser.add_argument("--model", action="append", choices=list(MODELS), default=[],
+                        help="Model to evaluate; repeat to select multiple (default: all)")
+    parser.add_argument("--skip-baseline", action="store_true",
+                        help="Build NatGen images and run only the NatGen benchmark")
+    parser.add_argument("--reuse-baseline", type=Path,
+                        help="Load baseline results from a previous run directory instead of re-running")
+    parser.add_argument("--task", action="append", default=[], help="Select an exact task ID; repeat to select multiple")
+    parser.add_argument("--task-id", action="append", default=[], help="Include a task ID glob; repeat to include more")
+    parser.add_argument("--exclude-task-id", action="append", default=[], help="Exclude a task ID glob; repeat to exclude more")
+    parser.add_argument("--dry-run", action="store_true", help="Show the tasks and maximum trials without running them")
+    parser.add_argument("--output", type=Path, default=ROOT / "runs/natgen-bench")
+    parser.add_argument("--run-dir", type=Path,
+                        help="Reuse an existing run directory so completed tasks are skipped")
+    parser.add_argument("--tb", type=Path, help="Terminal-Bench executable (defaults to the active venv, then .venv-tb)")
+    args = parser.parse_args(argv)
+
+    if args.fixture and (args.profiles or args.checks):
+        parser.error("--fixture uses its bundled profiles and checks")
+    if args.fixture:
+        dataset = FIXTURE / "tasks"
+    elif args.first_ten_verified:
+        dataset = VERIFIED_SUITE.resolve()
+    else:
+        dataset = args.dataset.resolve()
+    profile_file = FIXTURE / "profiles.yaml" if args.fixture else args.profiles
+    models = args.model or list(MODELS)
+    try:
+        profiles = load_mapping(profile_file) if profile_file else {}
+        tasks = select_tasks(
+            dataset, args.task, args.task_id, args.exclude_task_id,
+            checks=args.checks, first_ten_verified=args.first_ten_verified,
+        )
+    except TASK_ERRORS as error:
+        parser.error(str(error))
+    runnable = [task for task in tasks if not task.review_error]
+    if args.reuse_baseline and any(task.review is not None for task in runnable):
+        parser.error("Tasks from the checks catalog require baseline results from the same paired run")
+    for task in runnable:
+        if task.review is not None and task.review.profile:
+            overrides = profiles.get(task.name, {})
+            if not isinstance(overrides, dict):
+                parser.error(f"Invalid profile for {task.name}")
+            profiles[task.name] = {**task.review.profile, **overrides}
+    if args.dry_run:
+        print(f"Dataset: {dataset}")
+        print(selection_summary(tasks))
+        for task in tasks:
+            status = f"{NEEDS_REVIEW} ({task.review_error})" if task.review_error else "runnable"
+            print(f"  {task.name}: {status}")
+        print(f"Agent: OpenCode {OPENCODE_VERSION}")
+        print(f"Models: {', '.join(MODELS[model] for model in models)}")
+        if any(task.review is not None for task in runnable):
+            print(FUNCTIONAL_GRADING_NOTE)
+        stages = 1 if (args.skip_baseline or args.reuse_baseline) else 2
+        stages_label = "NatGen" if stages == 1 else "baseline and NatGen"
+        print(f"Maximum trials: {stages * len(models) * len(runnable)} ({stages_label})")
+        return 0
+
+    tb, api_key = benchmark_environment(parser, args.tb) if runnable else (None, "")
+    if args.run_dir is not None:
+        run = args.run_dir.resolve()
+        run.mkdir(mode=0o700, parents=True, exist_ok=True)
+    else:
+        run = args.output.resolve() / run_id()
+        run.mkdir(mode=0o700, parents=True)
+    print(f"Run directory: {run}", flush=True)
+    print(selection_summary(tasks), flush=True)
+    if runnable:
+        print(f"Agent: OpenCode {OPENCODE_VERSION}", flush=True)
+    try:
+        return execute(
+            tb, tasks, profiles, run, api_key,
+            fixture=args.fixture, models=models,
+            skip_baseline=args.skip_baseline, reuse_baseline=args.reuse_baseline,
+        )
+    except ConfigurationNeeded as error:
+        print(f"Aborting: {error}", file=sys.stderr, flush=True)
+        return 1
+
+
+COMMANDS = {
+    "bench": "Run OpenCode on baseline and NatGen task images",
+    "time": "Write time.csv for a run, or compare suite timings",
+    "docker": "Apply NatGen to task images or build contexts",
+    "transform": "Apply NatGen transformations to a source tree",
+}
+
+
+def help_command():
+    print("Usage: natgen_bench.py [command] [options]\n")
+    print("Commands:")
+    for name, summary in COMMANDS.items():
+        print(f"  {name:<10} {summary}")
+    print("\nWithout a command, the bench options apply:\n")
+    print("  natgen_bench.py --fixture --dry-run")
+    print("  natgen_bench.py --dataset tasks/LiveCVEBench-verified --dry-run")
+    print("\nExamples:")
+    print("  natgen_bench.py time runs/natgen-bench/RUN_ID")
+    print("  natgen_bench.py time --baseline RUN --baked RUN --output-dir DIR")
+    print("  natgen_bench.py docker --discover-only")
+    print("  natgen_bench.py transform SRC --diff-only")
+    print("\nRun 'natgen_bench.py <command> --help' for a command's options.")
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["help"]:
+        return help_command()
+    if argv and argv[0] in COMMANDS:
+        # Import lazily so bench does not load the transform and parser stack.
+        if argv[0] == "time":
+            from .timing import main as command
+        elif argv[0] == "docker":
+            from .docker.cli import main as command
+        elif argv[0] == "transform":
+            from .transform.cli import main as command
+        else:
+            command = bench
+        return command(argv[1:])
+    return bench(argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

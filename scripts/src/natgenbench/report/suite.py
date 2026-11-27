@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Report all verified task timings from one or two Terminal Bench run directories."""
 
 import argparse
@@ -14,8 +13,10 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+from ..config import ROOT
 
-DATASET = Path(__file__).resolve().parents[1] / "tasks" / "LiveCVEBench-verified"
+
+DATASET = ROOT / "tasks" / "LiveCVEBench-verified"
 SETTINGS = ("agent_name", "model_name", "agent_kwargs", "n_attempts",
             "n_concurrent_trials", "no_rebuild", "cleanup")
 
@@ -136,13 +137,13 @@ def report(tasks, runs, output):
     return 0 if valid else 1
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, required=True, help="Terminal Bench run directory")
     parser.add_argument("--baked", type=Path, help="Second run directory for a paired comparison")
     parser.add_argument("--output-dir", type=Path, required=True, help="Destination for tasks.csv and summary.json")
     parser.add_argument("--watch", action="store_true", help="Wait for run completion before writing the report")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     paths = {"baseline": args.baseline}
     if args.baked:
         if args.baked.resolve() == args.baseline.resolve():
@@ -178,10 +179,3 @@ def main():
             print(progress, flush=True)
             previous = progress
         time.sleep(5)
-
-
-if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (OSError, ValueError, KeyError) as error:
-        sys.exit(f"Could not read timing data: {error}")
