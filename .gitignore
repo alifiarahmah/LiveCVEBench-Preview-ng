@@ -210,3 +210,5 @@ __marimo__/
 livecvebench.github.io/
 CVE-Factory/
 .claude
+/runs/
+/tasks/PatchEval-*
