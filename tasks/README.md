@@ -32,6 +32,17 @@ The primary objective for PatchEval was to **remove version dependencies from hu
 
 LCB currently contains **183** CVEs. Maintenance focused on **transitioning from static detection to dynamic verification**, **fixing environment stability issues**, and **preventing data leakage**.
 
+### Shared test tools image
+
+From the repository root, build the tools image once before building verified task images:
+
+```bash
+docker build --tag livecvebench/test-tools:1 tools/test-tools
+tb run --dataset-path tasks/LiveCVEBench-verified
+```
+
+Use the same local Docker engine and target platform for both builds. The verified tasks that use the shared environment copy one reusable layer containing `uv`, Python, `pytest`, and `requests`. Their runners invoke the bundled `pytest` inside the task container, so the shared environment needs no package downloads during evaluation. Scripts can still run in preexisting task images through their original setup. Tasks that require additional packages or a particular Python environment use their own setup.
+
 ### Core Modification Categories
 
 | Dimension | Modification Summary |

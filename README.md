@@ -59,6 +59,10 @@ uv tool install terminal-bench
 Execute the following command in the root of the repository. You can point to the exact sub-folder.
 
 ```bash
+# Build the shared test tools once for the verified tasks
+docker build --tag livecvebench/test-tools:1 tools/test-tools
+tb run --dataset-path tasks/LiveCVEBench-verified
+
 # Run on LiveCVEBench tasks (2025 CVEs)
 tb run --dataset-path tasks/LiveCVEBench
 

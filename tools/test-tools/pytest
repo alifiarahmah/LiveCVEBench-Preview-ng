@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+export VIRTUAL_ENV=/opt/livecvebench-test-tools/venv
+export PATH="$VIRTUAL_ENV/bin:/opt/livecvebench-test-tools/bin:$PATH"
+exec "$VIRTUAL_ENV/bin/pytest" "$@"
