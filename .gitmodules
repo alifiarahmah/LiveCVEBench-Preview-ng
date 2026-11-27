@@ -1,0 +1,3 @@
+[submodule "tools/NatGen"]
+	path = tools/NatGen
+	url = https://github.com/saikat107/NatGen
