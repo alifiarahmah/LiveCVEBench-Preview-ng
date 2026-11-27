@@ -122,7 +122,9 @@ def select_tasks(dataset, selected=(), include=(), exclude=(), *, checks=None, f
     dataset = dataset.resolve()
     paths = discover_tasks(dataset, selected, include, exclude, first_ten_verified=first_ten_verified)
     suite = VERIFIED_SUITE.resolve()
-    reviews = load_reviews(VERIFIED_CHECKS) if dataset == suite or dataset.parent == suite else {}
+    reviews = {}
+    if (dataset == suite or dataset.parent == suite) and (checks is None or VERIFIED_CHECKS.exists()):
+        reviews = load_reviews(VERIFIED_CHECKS)
     if checks is not None:
         reviews.update(load_reviews(checks))
     bundled = [

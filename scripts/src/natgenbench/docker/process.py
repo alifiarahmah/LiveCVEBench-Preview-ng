@@ -1,6 +1,8 @@
 """Derive one transformed image from a task's baseline image."""
 
 from collections import Counter
+from contextlib import contextmanager
+from time import monotonic
 import json
 import os
 import shutil
@@ -14,7 +16,18 @@ from .overlay import build_overlay, rebuild_instruction
 from .sources import select_sources
 
 
-def process_task(plan, profile, directory, args, *, reserve_image=None):
+@contextmanager
+def measure(phases, name):
+    start = monotonic()
+    try:
+        yield
+    finally:
+        phases[name] = phases.get(name, 0.0) + monotonic() - start
+
+
+def process_task(plan, profile, directory, args, *, reserve_image=None, phases=None):
+    if phases is None:
+        phases = {}
     log = directory / "docker.log"
     if not PARSER.is_file():
         raise ConfigurationNeeded(f"Build or install the tree-sitter parser at {PARSER}")
@@ -47,19 +60,21 @@ def process_task(plan, profile, directory, args, *, reserve_image=None):
             raise ConfigurationNeeded("Only Linux container images are supported")
         coverage = [] if args.repository_source else None
         try:
-            with managed_container(docker, baseline) as container:
+            with measure(phases, "extraction"), managed_container(docker, baseline) as container:
                 selected = select_sources(
                     docker, container, workdir, directory, profile, coverage,
                 )
-            records, context, rebuild_needed = build_overlay(
-                directory, selected, args.seed, args.transform, coverage,
-            )
+            with measure(phases, "transformation"):
+                records, context, rebuild_needed = build_overlay(
+                    directory, selected, args.seed, args.transform, coverage,
+                )
         finally:
             # Extracted source is staging data. Keep the diff and manifest.
             for path in directory.glob("root-*"):
                 shutil.rmtree(path)
         report = {
             "baseline_image_id": image_info["Id"],
+            "phase_seconds": phases,
             "source_roots": [str(tree.root) for tree in selected],
             "files_transformed": len(records),
             "files": records,
@@ -87,10 +102,11 @@ def process_task(plan, profile, directory, args, *, reserve_image=None):
         )
         image = f"natgen-local:transformed-{run_id}" if reserve_image is None else reserve_image("transformed")
         try:
-            docker(
-                "build", "--network=none", "--build-arg", f"BASE_IMAGE={baseline}",
-                "--tag", image, str(context),
-            )
+            with measure(phases, "image_build"):
+                docker(
+                    "build", "--network=none", "--build-arg", f"BASE_IMAGE={baseline}",
+                    "--tag", image, str(context),
+                )
         except CommandFailed as error:
             return {**report, "status": "build-failed", "reason": str(error)}
         report["image"] = image
@@ -98,13 +114,18 @@ def process_task(plan, profile, directory, args, *, reserve_image=None):
         if "smoke" not in profile:
             return {**report, "status": "built-unverified"}
         try:
-            results = []
-            for tag in (baseline, image):
-                entrypoint, *argv = profile["smoke"]
-                with managed_container(docker, tag, entrypoint, argv) as container:
-                    results.append(docker(
-                        "start", "--attach", container, timeout=args.smoke_timeout,
-                    ))
+            with measure(phases, "validation"):
+                results = []
+                for tag in (baseline, image):
+                    entrypoint, *argv = profile["smoke"]
+                    with managed_container(docker, tag, entrypoint, argv) as container:
+                        results.append(docker(
+                            "start", "--attach", container, timeout=args.smoke_timeout,
+                        ))
+                        exit_code = docker("inspect", "--format", "{{.State.ExitCode}}", container).strip()
+                        if exit_code != b"0":
+                            return {**report, "status": "validation-failed",
+                                    "reason": f"Functional check exited {exit_code.decode()}"}
         except CommandFailed as error:
             return {**report, "status": "validation-failed", "reason": str(error)}
         if results[0] != results[1]:

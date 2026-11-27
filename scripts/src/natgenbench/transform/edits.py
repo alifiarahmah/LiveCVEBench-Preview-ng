@@ -95,7 +95,7 @@ def php_local_rename(data, root, rng):
     return apply_edits(data, [(n.start_byte, n.end_byte, replacement) for n in rng.choice(choices)])
 
 
-def project_tokens(data, root, original, modified):
+def project_tokens(data, root, original, modified, *, rename=False):
     """Project each edit separately; refuse ambiguous token boundaries or lost trivia."""
     if list(original) == modified:
         return None
@@ -112,8 +112,17 @@ def project_tokens(data, root, original, modified):
         raw = token.encode()
         if not raw:
             continue
-        while pos < len(data) and (data[pos:pos+1].isspace() or pos in comments):
-            pos = comments.get(pos, pos + 1)
+        while pos < len(data):
+            if pos in comments:
+                pos = comments[pos]
+            elif data[pos:pos+1].isspace():
+                pos += 1
+            elif data.startswith(b"\\\r\n", pos):
+                pos += 3
+            elif data.startswith(b"\\\n", pos):
+                pos += 2
+            else:
+                break
         end = pos + len(raw)
         if (pos, end) not in bounds or data[pos:end] != raw:
             return None
@@ -123,12 +132,24 @@ def project_tokens(data, root, original, modified):
         pos = end
 
     edits = []
+    if rename:
+        if len(words) != len(modified):
+            return None
+        for word, replacement, span in zip(words, modified, spans):
+            if word != replacement:
+                if span is None:
+                    return None
+                edits.append((*span, replacement.encode()))
+        return apply_edits(data, edits) if edits else None
     for tag, a, b, c, d in difflib.SequenceMatcher(None, words, modified, autojunk=False).get_opcodes():
         if tag == "equal":
             continue
         changed = spans[a:b]
         if any(span is None for span in changed) or any(w in STRUCTURAL_TOKENS for w in modified[c:d]):
             return None
+        if b - a == d - c:
+            edits.extend((start, end, word.encode()) for (start, end), word in zip(changed, modified[c:d]))
+            continue
         if changed:
             begin, end = changed[0][0], changed[-1][1]
             # Only synthesize contiguous token changes. Preserve all original

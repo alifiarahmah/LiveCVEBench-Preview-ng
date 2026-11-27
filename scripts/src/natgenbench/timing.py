@@ -16,7 +16,8 @@ from .config import trial_run_id
 from .utils.fs import read_json
 
 
-COLUMNS = ("task", "model", "baseline_tb", "natgen_preparation", "natgen_tb")
+PHASES = ("extraction", "transformation", "image_build", "validation")
+COLUMNS = ("task", "model", "baseline_tb", "natgen_preparation", "natgen_tb", *(f"{phase}_seconds" for phase in PHASES))
 SKIPPED = "Skipped"
 BUILD_OK = {"validated", "built-unverified"}
 
@@ -45,7 +46,12 @@ def elapsed(start, end):
 def tb_times(run, stage, model, task, docker_prefix=""):
     path = run / "tasks" / task / stage / trial_run_id(model, docker_prefix) / "run_metadata.json"
     if not path.is_file():
-        return None, None
+        legacy = run / "terminal-bench"
+        suffix = f"-{stage}-{model.rsplit('/', 1)[-1]}-{task}"
+        matches = list(legacy.glob(f"*{suffix}/run_metadata.json"))
+        if len(matches) != 1:
+            return None, None
+        path = matches[0]
     record = read_record(path)
     return timestamp(record.get("start_time")), timestamp(record.get("end_time"))
 
@@ -64,7 +70,7 @@ def reused_baseline_times(path):
 
 
 def task_times(run, task, models, *, status="", preparation=None, skip_baseline=False, reused=None,
-               docker_prefix=""):
+               docker_prefix="", phases=None):
     """Return three durations for each model. Preparation is shared by the task."""
     if status == "needs-review":
         return dict.fromkeys(models, (SKIPPED,) * 3)
@@ -104,7 +110,7 @@ def task_times(run, task, models, *, status="", preparation=None, skip_baseline=
         elif not skip_baseline:
             original = elapsed(*baseline[model])
         variant = SKIPPED if variant_skipped else elapsed(*variants[model])
-        rows[model] = (original, prep, variant)
+        rows[model] = (original, prep, variant, *((phases or {}).get(name) for name in PHASES))
     return rows
 
 
@@ -114,6 +120,10 @@ def format_time(seconds):
     hours, remainder = divmod(round(seconds), 3600)
     minutes, seconds = divmod(remainder, 60)
     return f"{hours}:{minutes:02d}:{seconds:02d}"
+
+
+def format_values(values):
+    return [*map(format_time, values[:3]), *(f"{v:.3f}" if v is not None else "" for v in values[3:])]
 
 
 def write_time_csv(run, timings):
@@ -127,13 +137,14 @@ def write_time_csv(run, timings):
             writer.writerow(COLUMNS)
             for task, model_rows in timings.items():
                 for model, values in model_rows.items():
-                    writer.writerow([task, model, *map(format_time, values)])
-                    total = totals.setdefault(model, [None, None, None])
+                    values = (*values, *(None for _ in range(len(COLUMNS) - 2 - len(values))))
+                    writer.writerow([task, model, *format_values(values)])
+                    total = totals.setdefault(model, [None] * (len(COLUMNS) - 2))
                     for index, value in enumerate(values):
                         if isinstance(value, (float, int)):
                             total[index] = (total[index] or 0) + value
             for model, values in totals.items():
-                writer.writerow(["Total", model, *map(format_time, values)])
+                writer.writerow(["Total", model, *format_values(values)])
         temporary.replace(run / "time.csv")
     finally:
         temporary.unlink(missing_ok=True)
@@ -164,7 +175,7 @@ def regenerate(run):
         timings[task] = task_times(
             run, task, models, status=status,
             preparation=transform.get("preparation_timing"), skip_baseline="baseline" not in rows[0],
-            reused=reused or None, docker_prefix=checkpoint.get("docker_prefix", ""),
+            reused=reused or None, docker_prefix=checkpoint.get("docker_prefix", ""), phases=transform.get("phase_seconds"),
         )
     write_time_csv(run, timings)
 

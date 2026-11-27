@@ -113,6 +113,8 @@ cve-2025-11307:
   - TestAJAXEndpoints::test_store_endpoint_accessible
   - TestAJAXEndpoints::test_query_endpoint_accessible
 cve-2025-11421:
+  profile:
+    exclude: ["votesystem/tcpdf/*"]
   input_digest: e2afdaffa20510fd97563c0a8cdfec01d5d1db70b0df8919e01572d8ef2d7702
   shared_tools_digest: bf3ab2cad73b809a47dfcd2b24b41e7d5dfdac5b59ae4417fff538cb88424404
   tests:
@@ -128,6 +130,8 @@ cve-2025-11421:
   - TestSpecialCharactersInContent::test_ampersand_in_name
   - TestSpecialCharactersInContent::test_quotes_in_platform
 cve-2025-11512:
+  profile:
+    exclude: ["tcpdf/*"]
   input_digest: b7eab269fc8715f73746f186f48bfd322958f6a24667d992af80ae0d0eb73d09
   shared_tools_digest: f04813e975099f40c312e775214dafbf88e02391099f07cb5344824c2be48b1e
   tests:
@@ -141,6 +145,8 @@ cve-2025-11512:
   - TestPageStructure::test_voters_page_has_table
   - TestPageStructure::test_candidates_page_has_table
 cve-2025-11529:
+  profile:
+    exclude: ["skin/external/*"]
   input_digest: 46a4e75c7fd5ad7bb9fbf3d756482c97db42e4648cf89ea6ca44396f0196d4e1
   shared_tools_digest: c92c30d831bc8032097cf348ab2b4b5db4d76569c9f76acfdb307679b22bccc9
   tests:

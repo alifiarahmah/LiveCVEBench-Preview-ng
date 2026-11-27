@@ -199,3 +199,33 @@ completed run, even after renaming its folder, run:
 ```bash
 python3 scripts/natgen_bench.py time runs/natgen-bench/RUN_ID
 ```
+
+### Preparation scope, timings, and reuse
+
+The first-ten checks catalog excludes bundled TCPDF sources from the two voting
+applications and bundled `skin/external/` assets from ChurchCRM. These are
+task-specific globs relative to each selected source root. Supply an `exclude`
+list in `--profiles` to override a task's list. The file-level decisions are in
+`coverage.json`. An explicit `--checks` catalog also works on its own when the
+bundled catalog is absent.
+
+In addition to total preparation time, `time.csv` reports extraction,
+transformation and overlay packaging, derived image build, and smoke validation
+in seconds. Missing phase measurements are blank. A cache hit records zero for
+the four avoided phases. The total preparation time still includes lookup,
+artifact restoration, and staging. Each run's manifest records the underlying
+unrounded measurements.
+
+The benchmark retains variants accepted by its configured validator on the local
+Docker engine under `natgen-cache:<key>`, with evidence in
+`runs/natgen-bench/.variant-cache/`. Reuse requires a matching runnable baseline
+image digest, platform, transformation implementation, settings, and validation
+inputs. Missing images and damaged evidence cause a rebuild. Each fresh run
+performs its own TB trials. Use a fresh `--run-dir` and `--no-variant-cache` for
+a cold measurement. Variants with status `built-unverified` still follow the
+normal trial policy and are never published to the cache.
+
+Resuming verifies the transformation recipe and baseline image before accepting
+the saved grades. For checkpoints created before recipe fingerprints were
+recorded, choose a fresh run directory. Their timing reports remain readable
+with the `time` subcommand.

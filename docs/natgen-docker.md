@@ -96,3 +96,15 @@ diffs, and Docker logs beneath `runs/natgen`. The manifest records the
 derived image tag, if built. A `built-unverified` image still needs functional
 validation. If the runner reports `configuration-needed`, use its reason to
 decide what to add to the profile.
+
+PHP operand swaps copy the operands from syntax-tree byte ranges. The local
+renamer supports simple function and method bodies where it can identify a
+local assignment and its uses. It preserves the dollar prefix and skips
+parameters, superglobals, and functions with dynamic binding or reflection.
+The adapter skips PHP block swaps and loop rewrites, and C/C++ renames, block
+swaps, and loop rewrites. C/C++ comparison swaps skip preprocessor regions and
+names defined as macros in the source file. Coverage records which files
+actually received an edit.
+
+Run the transformation, timing, and cache regression tests from the repository
+root with `PYTHONPATH=scripts/src .venv/bin/python -m unittest discover -s scripts/tests`.

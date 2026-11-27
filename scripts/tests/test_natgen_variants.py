@@ -1,0 +1,110 @@
+import csv
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from natgenbench import timing
+from natgenbench.docker import cache
+from natgenbench.transform.edits import project_tokens
+from natgenbench.transform.engine import transform_once
+from natgenbench.transform.parser import natgen, nodes, source_parser
+from natgenbench.utils.process import CommandFailed
+
+
+class SourceTests(unittest.TestCase):
+    def test_php_comparison_and_local_binding(self):
+        src = "<?php function f($arg) { $local = 4; /* café */ return $local < $arg; }"
+        swapped = transform_once("php", src, natgen().OperandSwap, 0)
+        self.assertEqual(swapped, src.replace("$local < $arg", "$arg > $local"))
+        self.assertEqual(transform_once("php", src, natgen().VarRenamer, 0), src.replace("$local", "$VAR_0"))
+        for body in ('echo $_GET["x"];', '$local = 4; echo $$arg;', '$local = 4; echo compact("local");'):
+            self.assertIsNone(transform_once("php", f"<?php function f($arg) {{ {body} }}", natgen().VarRenamer, 0))
+
+    def test_distant_edits_and_c_directives(self):
+        src = b"int before;\n#define SCALE(x) \\\n ((x) < 4)\nint after;\n"
+        root = source_parser("c").parse_code(src)
+        original = [n.text.decode() for n in nodes(root) if not n.children and n.text.strip()]
+        modified = [word for t in original for word in {"before": "first", "after": "last"}.get(t, t).split()]
+        self.assertEqual(project_tokens(src, root, original, modified),
+                         src.replace(b"before", b"first").replace(b"after", b"last").decode())
+        text = src.decode() + "int main(void) { int a = 3; return a < 4 ? 0 : 1; }\n"
+        candidate = transform_once("c", text, natgen().OperandSwap, 0)
+        self.assertEqual(candidate, text.replace("a < 4", "4 > a"))
+        compiler = shutil.which("cc")
+        if compiler:
+            with TemporaryDirectory() as tmp:
+                exe = Path(tmp) / "test"
+                subprocess.run([compiler, "-x", "c", "-", "-o", exe], input=candidate.encode(), check=True)
+                subprocess.run([exe], check=True)
+
+    def test_deterministic_across_interpreters(self):
+        cmd = [sys.executable, "-c", "from natgenbench.transform.parser import natgen;"
+               "from natgenbench.transform.engine import transform_once;"
+               "print(transform_once('python', 'def f(a, b, c): return a + b + c', natgen().VarRenamer, 2))"]
+        outputs = [subprocess.check_output(cmd, env={**os.environ, "PYTHONHASHSEED": s}) for s in ("1", "91")]
+        self.assertNotEqual(outputs[0].strip(), b"None")
+        self.assertEqual(*outputs)
+
+
+class CacheTests(unittest.TestCase):
+    def test_concurrent_fill_and_invalid_entries(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = {"image_id": "sha256:fixture", "status": "validated", "phase_seconds": {"validation": 5}}
+            def run(i):
+                destination = root / str(i)
+                destination.mkdir()
+                with cache.entry_lock(root / "cache", "key") as entry:
+                    hit = cache.restore(entry, destination, lambda role: role, root / "log")
+                    if hit is not None:
+                        self.assertNotIn("phase_seconds", hit)
+                        return "hit"
+                    for name in cache.ARTIFACTS:
+                        (destination / name).write_text(name)
+                    cache.publish(entry, destination, report, root / "log")
+                    return "built"
+            with patch.object(cache, "command"), patch.object(cache, "image_id", return_value=report["image_id"]):
+                with ThreadPoolExecutor(2) as pool:
+                    self.assertCountEqual(pool.map(run, (1, 2)), ["hit", "built"])
+                with patch.object(cache, "image_id", side_effect=CommandFailed(["docker", "inspect"], "missing")):
+                    self.assertEqual(run(3), "built")
+                (root / "cache/key/changes.diff").write_text("damaged")
+                self.assertEqual(run(4), "built")
+                (root / "cache/key/entry.json").write_text("{}")
+                self.assertEqual(run(5), "built")
+                empty = root / "unverified"
+                empty.mkdir()
+                cache.publish(empty, root / "1", {"status": "built-unverified"}, root / "log")
+                self.assertFalse((empty / "entry.json").exists())
+
+    def test_recipe_changes(self):
+        from types import SimpleNamespace
+        task = SimpleNamespace(name="fixture", grading_fingerprint="one")
+        key = cache.recipe(task, {"smoke": ["/bin/true"]}, False)
+        self.assertNotEqual(key, cache.recipe(task, {"smoke": ["/bin/test", "1"]}, False))
+        self.assertNotEqual(key, cache.recipe(task, {"smoke": ["/bin/true"], "exclude": ["vendor/*"]}, False))
+        task.grading_fingerprint = "two"
+        self.assertNotEqual(key, cache.recipe(task, {"smoke": ["/bin/true"]}, False))
+
+    def test_partial_phase_timing(self):
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            values = timing.task_times(run, "task", ["model"], status="build-failed",
+                                       phases={"extraction": 1.25, "image_build": 0.4})
+            timing.write_time_csv(run, {"task": values})
+            with (run / "time.csv").open() as f:
+                row, total = csv.DictReader(f)
+            self.assertEqual(row["natgen_tb"], "Skipped")
+            self.assertEqual(row["extraction_seconds"], "1.250")
+            self.assertEqual(total["image_build_seconds"], "0.400")
+            self.assertEqual(row["validation_seconds"], "")
+
+
+if __name__ == "__main__":
+    unittest.main()

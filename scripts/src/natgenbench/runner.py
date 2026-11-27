@@ -15,6 +15,7 @@ from . import layout, timing
 from .config import (
     COMPARISONS, COMPLETED, MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, trial_run_id,
 )
+from .docker import cache
 from .docker.compose import prepare_task
 from .docker.images import docker_down, docker_health, task_image_scope, write_task_state
 from .docker.transform import transform_task
@@ -92,7 +93,7 @@ def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix=""):
 
 
 def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, fixture, do_baseline,
-             docker_prefix=""):
+             docker_prefix="", cache_root=cache.CACHE_ROOT):
     state = layout.task_dir(run, task.name)
     state.mkdir(parents=True, exist_ok=True)
     baseline_ds = layout.stage_dir(run, task.name, "baseline")
@@ -102,8 +103,8 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
     # Keep each task's images through its last trial, then remove its tags.
     with task_image_scope(state, layout.docker_log(run), docker_prefix) as reserve_image:
         if saved is not None:
-            task.baseline_image = saved.get("baseline_image", "")
-            task.baseline_id = saved.get("baseline_id", "")
+            task.baseline_image = saved["baseline_image"]
+            task.baseline_id = saved["baseline_id"]
             task.transform = saved.get("transform", {})
             for stage, runs in (("baseline", baseline), ("natgen", transformed)):
                 for model, aggregate in runs.items():
@@ -128,6 +129,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
             "task": task.name, "task_path": str(task.path), "grading_fingerprint": task.grading_fingerprint,
             "baseline_image": task.baseline_image, "baseline_id": task.baseline_id, "baseline": {}, "natgen": {},
             "docker_prefix": docker_prefix,
+            "variant_recipe": cache.recipe(task, profiles.get(task.name, {}), fixture),
         }
         if task.review is not None:
             record["grading"] = "functional-only"
@@ -140,7 +142,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
             shutil.rmtree(directory)
         directory.mkdir(parents=True)
         manifest = directory / "manifest.json"
-        task.transform = transform_task(task, profiles, directory, reserve_image, fixture=fixture)
+        task.transform = transform_task(task, profiles, directory, reserve_image, fixture=fixture, cache_root=cache_root)
         preparation = {"started_at": preparation_started, "models": [MODELS[model] for model in transformed]}
         task.transform["preparation_timing"] = preparation
         transform_reason = task.transform.get("reason", "")
@@ -166,9 +168,21 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
 
 
 def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
-            skip_baseline=False, reuse_baseline=None, docker_prefix=""):
+            skip_baseline=False, reuse_baseline=None, docker_prefix="", cache_root=cache.CACHE_ROOT):
     runnable = [task for task in tasks if not task.review_error]
-    checkpoints = {task.name: checkpoint_for(task, run, docker_prefix) for task in runnable}
+    checkpoints = {task.name: checkpoint_for(task, run, docker_prefix, profiles, fixture) for task in runnable}
+    for task in runnable:
+        saved = checkpoints[task.name]
+        if saved is not None:
+            with task_image_scope(layout.task_dir(run, task.name), layout.docker_log(run), docker_prefix) as reserve:
+                prepare_task(task, profiles, run, reserve)
+                saved_identity = saved.get("transform", {}).get("baseline_platform_image")
+                if saved_identity:
+                    matches = saved_identity == cache.baseline_identity(task, layout.docker_log(run))
+                else:
+                    matches = task.baseline_id == saved.get("baseline_id")
+                if not matches:
+                    raise ConfigurationNeeded(f"{task.name}: baseline image changed. Choose a fresh --run-dir.")
     baseline = {model: BenchRun() for model in models}
     transformed = {model: BenchRun() for model in models}
     do_baseline = reuse_baseline is None and not skip_baseline
@@ -204,18 +218,18 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
                 timings[name] = timing.task_times(
                     run, name, model_names, status=transform.get("status", ""),
                     preparation=transform.get("preparation_timing"), skip_baseline=natgen_only, reused=reused_times,
-                    docker_prefix=docker_prefix,
+                    docker_prefix=docker_prefix, phases=transform.get("phase_seconds"),
                 )
         for task in runnable:
             run_task(
                 tb, task, profiles, run, api_key, baseline, transformed, checkpoints[task.name],
-                fixture=fixture, do_baseline=do_baseline, docker_prefix=docker_prefix,
+                fixture=fixture, do_baseline=do_baseline, docker_prefix=docker_prefix, cache_root=cache_root,
             )
             if checkpoints[task.name] is None:
                 timings[task.name] = timing.task_times(
                     run, task.name, model_names, status=preparation_status(task),
                     preparation=task.transform.get("preparation_timing"), skip_baseline=natgen_only, reused=reused_times,
-                    docker_prefix=docker_prefix,
+                    docker_prefix=docker_prefix, phases=task.transform.get("phase_seconds"),
                 )
             timing.write_time_csv(run, timings)
     finally:
@@ -273,15 +287,16 @@ def load_done(path):
     return saved if isinstance(saved, dict) else None
 
 
-def checkpoint_for(task, run, docker_prefix):
+def checkpoint_for(task, run, docker_prefix, profiles, fixture):
     saved = load_done(layout.checkpoint(run, task.name))
     if saved is not None and (
         saved.get("task_path") != str(task.path)
         or saved.get("grading_fingerprint") != task.grading_fingerprint
+        or saved.get("variant_recipe") != cache.recipe(task, profiles.get(task.name, {}), fixture)
         or saved.get("docker_prefix", "") != docker_prefix
     ):
         raise ConfigurationNeeded(
-            f"{task.name}: checkpoint cannot be verified against this task and its grading inputs. "
+            f"{task.name}: checkpoint cannot be verified against the current grading and transformation inputs. "
             "Choose a fresh --run-dir."
         )
     return saved

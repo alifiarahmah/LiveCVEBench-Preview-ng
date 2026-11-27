@@ -12,6 +12,7 @@ from .utils.process import ConfigurationNeeded
 from .config import FIXTURE, FUNCTIONAL_GRADING_NOTE, MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS
 from .report.results import selection_summary
 from .runner import benchmark_environment, execute
+from .docker.cache import CACHE_ROOT
 from .tasks import NEEDS_REVIEW, VERIFIED_SUITE, select_tasks
 
 
@@ -34,6 +35,7 @@ def bench(argv=None):
     parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings for the reviewed dataset")
     parser.add_argument("--model", action="append", choices=list(MODELS), default=[],
                         help="Model to evaluate; repeat to select multiple (default: all)")
+    parser.add_argument("--no-variant-cache", action="store_true", help="Bypass validated-image cache reads and writes")
     parser.add_argument("--skip-baseline", action="store_true",
                         help="Build NatGen images and run only the NatGen benchmark")
     parser.add_argument("--reuse-baseline", type=Path,
@@ -114,7 +116,7 @@ def bench(argv=None):
             tb, tasks, profiles, run, api_key,
             fixture=args.fixture, models=models,
             skip_baseline=args.skip_baseline, reuse_baseline=args.reuse_baseline,
-            docker_prefix=docker_prefix,
+            docker_prefix=docker_prefix, cache_root=None if args.no_variant_cache else CACHE_ROOT,
         )
     except ConfigurationNeeded as error:
         print(f"Aborting: {error}", file=sys.stderr, flush=True)

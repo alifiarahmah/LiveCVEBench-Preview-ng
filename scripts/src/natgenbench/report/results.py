@@ -48,7 +48,13 @@ def selection_summary(tasks):
 
 
 def report_intro(tasks):
-    lines = [selection_summary(tasks), ""]
+    attempted = [task.transform for task in tasks if task.transform]
+    hits = sum(t.get("variant_cache") == "hit" for t in attempted)
+    built = sum(bool(t.get("image_id")) and t.get("variant_cache") != "hit" for t in attempted)
+    admitted = sum(t.get("status") in COMPARISONS for t in attempted)
+    lines = [selection_summary(tasks), "",
+             f"Variants attempted: {len(attempted)}. Freshly built: {built}. Cache hits: {hits}. "
+             f"Rejected: {len(attempted) - admitted}. Admitted to TB: {admitted}.", ""]
     if any(task.review is not None for task in tasks):
         lines.extend([FUNCTIONAL_GRADING_NOTE, ""])
     return lines
@@ -96,7 +102,7 @@ def write_natgen_only_report(run, tasks, transformed, models=MODELS):
             reason = " ".join(" / ".join(reasons).split()).replace("|", r"\|")
             rows.append({
                 "task": task.name, "model": MODELS[model], "natgen": result,
-                "natgen_status": preparation_status(task),
+                "natgen_status": preparation_status(task), "variant_cache": task.transform.get("variant_cache", ""),
                 "natgen_image_id": task.transform.get("image_id", ""),
                 "reason": reason, "natgen_results": transformed[model].path or "",
             })
@@ -158,7 +164,7 @@ def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=
                 "task": task.name, "model": MODELS[model], "baseline": original, "natgen": derived,
                 "matched": comparison in {"validated", "unverified"}, "comparison": comparison,
                 "baseline_image_id": task.baseline_id, "natgen_image_id": task.transform.get("image_id", ""),
-                "natgen_status": status, "reason": " / ".join(reasons),
+                "natgen_status": status, "variant_cache": task.transform.get("variant_cache", ""), "reason": " / ".join(reasons),
                 "baseline_results": baseline[model].path or "",
                 "natgen_results": transformed[model].path or "",
             }

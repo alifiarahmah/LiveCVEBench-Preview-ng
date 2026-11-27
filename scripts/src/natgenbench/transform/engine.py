@@ -53,7 +53,7 @@ def transform_once(language, source, transformer_cls, seed):
             if not meta.get("success"):
                 return None
             modified = stream.split()
-        candidate = project_tokens(data, root, original, modified)
+        candidate = project_tokens(data, root, original, modified, rename=rename)
         if candidate is not None:
             # A deletion or insertion at a token boundary can fuse tokens.
             tokens = tokenize(candidate.encode(), source_parser(language).parse_code(candidate))
