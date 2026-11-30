@@ -4,7 +4,7 @@ Run OpenCode 2.2.5 with `deepseek-v4.1-flash` on the original image and the NatG
 
 ## 0. Entry point and subcommands
 
-`scripts/natgen_bench.py` is the only entry point. Without a subcommand the bench options apply, so the commands in this guide are unchanged. The other three commands that used to be separate scripts are now subcommands.
+`scripts/natgen_bench.py` is the benchmark entry point. Without a subcommand the bench options apply, so the commands in this guide are unchanged. The other three commands that used to be separate scripts are now subcommands.
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py help        # list the commands
@@ -36,7 +36,15 @@ The code lives in `scripts/src/natgenbench/`; `scripts/natgen_bench.py` is a 12-
 
 ## 1. Check the local setup
 
-Run the commands from the repository root. This guide assumes Docker is running, Docker Compose is installed, and `.venv` contains Python 3.12 or later, Terminal-Bench 0.2.18, and the NatGen dependencies. The NatGen parser is at `tools/natgen-parser/languages.so`.
+Run the commands from the repository root. On a fresh checkout, create `.venv` and use its Python to build `tools/natgen-parser/languages.so` for the local machine. The build needs Git and a native C/C++ compiler. It initializes the NatGen submodule if needed.
+
+```bash
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python scripts/setup.py
+```
+
+Once Docker is running, check Docker Compose and Terminal-Bench.
 
 ```bash
 docker info --format '{{.ServerVersion}}'
