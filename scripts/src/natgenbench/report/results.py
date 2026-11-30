@@ -47,14 +47,15 @@ def selection_summary(tasks):
     return f"Selected: {len(tasks)}. Runnable: {len(tasks) - awaiting_review}. Needs review: {awaiting_review}."
 
 
-def report_intro(tasks):
+def report_intro(tasks, interrupted):
     attempted = [task.transform for task in tasks if task.transform]
     hits = sum(t.get("variant_cache") == "hit" for t in attempted)
     built = sum(bool(t.get("image_id")) and t.get("variant_cache") != "hit" for t in attempted)
     admitted = sum(t.get("status") in COMPARISONS for t in attempted)
-    lines = [selection_summary(tasks), "",
-             f"Variants attempted: {len(attempted)}. Freshly built: {built}. Cache hits: {hits}. "
-             f"Rejected: {len(attempted) - admitted}. Admitted to TB: {admitted}.", ""]
+    lines = ["**Run interrupted. Results are partial.**", ""] if interrupted else []
+    lines.extend([selection_summary(tasks), "",
+                  f"Variants attempted: {len(attempted)}. Freshly built: {built}. Cache hits: {hits}. "
+                  f"Rejected: {len(attempted) - admitted}. Admitted to TB: {admitted}.", ""])
     if any(task.review is not None for task in tasks):
         lines.extend([FUNCTIONAL_GRADING_NOTE, ""])
     return lines
@@ -68,12 +69,25 @@ def preparation_status(task):
     return task.transform.get("status", "not_run")
 
 
-def write_natgen_only_report(run, tasks, transformed, models=MODELS):
+def trial_reason(grade, error):
+    if error and grade not in {"not_run", "interrupted"}:
+        return error
+    return grade.replace("_", " ")
+
+
+def manifest_links(run, tasks):
+    for task in tasks:
+        manifest = layout.natgen_dir(run, task.name) / "manifest.json"
+        if task.transform and manifest.is_file():
+            yield f"- [{task.name} NatGen manifest]({relative_link(manifest, run)})"
+
+
+def write_natgen_only_report(run, tasks, transformed, models=MODELS, *, interrupted=False):
     rows = []
     lines = [
         "# NatGen only",
         "",
-        *report_intro(tasks),
+        *report_intro(tasks, interrupted),
         "| Model | NatGen resolved |",
         "| --- | ---: |",
     ]
@@ -98,7 +112,7 @@ def write_natgen_only_report(run, tasks, transformed, models=MODELS):
             elif task.transform.get("reason"):
                 reasons.append(task.transform["reason"])
             if result not in COMPLETED | {NEEDS_REVIEW} and (result != "not_run" or not reasons):
-                reasons.append(f"NatGen {transformed[model].error or result.replace('_', ' ')}")
+                reasons.append(f"NatGen {trial_reason(result, transformed[model].error)}")
             reason = " ".join(" / ".join(reasons).split()).replace("|", r"\|")
             rows.append({
                 "task": task.name, "model": MODELS[model], "natgen": result,
@@ -113,9 +127,7 @@ def write_natgen_only_report(run, tasks, transformed, models=MODELS):
             lines.append(f"- [natgen {model} raw results]({relative_link(result.path, run)})")
         if result.error:
             lines.append(f"- natgen {model} had an execution or results error. See its console log.")
-    for task in tasks:
-        if task.baseline_image:
-            lines.append(f"- [{task.name} NatGen manifest](natgen/{task.name}/manifest.json)")
+    lines.extend(manifest_links(run, tasks))
     with layout.results_csv(run).open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -125,14 +137,14 @@ def write_natgen_only_report(run, tasks, transformed, models=MODELS):
     print(f"\n{summary}\nSummary: {layout.summary(run)}\nCSV: {layout.results_csv(run)}", flush=True)
 
 
-def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=False):
+def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=False, *, interrupted=False):
     if natgen_only:
-        return write_natgen_only_report(run, tasks, transformed, models)
+        return write_natgen_only_report(run, tasks, transformed, models, interrupted=interrupted)
     rows = []
     lines = [
         "# Baseline vs. NatGen",
         "",
-        *report_intro(tasks),
+        *report_intro(tasks, interrupted),
         "Baseline resolved includes all graded baseline tasks. Each paired rate uses tasks graded in both stages for the same model.",
         "",
         "| Model | Baseline resolved | Validated pairs | Validated baseline | Validated NatGen | Unverified pairs | Unverified baseline | Unverified NatGen | Skipped pairs |",
@@ -159,7 +171,7 @@ def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=
                 reasons.append(task.transform["reason"])
             for stage, result, grade in (("Baseline", baseline[model], original), ("NatGen", transformed[model], derived)):
                 if grade not in COMPLETED and (grade != "not_run" or not reasons):
-                    reasons.append(f"{stage} {result.error or grade.replace('_', ' ')}")
+                    reasons.append(f"{stage} {trial_reason(grade, result.error)}")
             row = {
                 "task": task.name, "model": MODELS[model], "baseline": original, "natgen": derived,
                 "matched": comparison in {"validated", "unverified"}, "comparison": comparison,
@@ -198,9 +210,7 @@ def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=
                 lines.append(f"- [{stage} {model} raw results]({relative_link(result.path, run)})")
             if result.error:
                 lines.append(f"- {stage} {model} had an execution or results error. See its console log.")
-    for task in tasks:
-        if task.baseline_image:
-            lines.append(f"- [{task.name} NatGen manifest](natgen/{task.name}/manifest.json)")
+    lines.extend(manifest_links(run, tasks))
     with layout.results_csv(run).open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()

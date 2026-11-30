@@ -150,7 +150,7 @@ def write_time_csv(run, timings):
         temporary.unlink(missing_ok=True)
 
 
-def regenerate(run):
+def regenerate(run, *, docker_prefix=""):
     with (run / "results.csv").open(newline="", encoding="utf-8") as report:
         tasks = {}
         for row in csv.DictReader(report):
@@ -175,7 +175,8 @@ def regenerate(run):
         timings[task] = task_times(
             run, task, models, status=status,
             preparation=transform.get("preparation_timing"), skip_baseline="baseline" not in rows[0],
-            reused=reused or None, docker_prefix=checkpoint.get("docker_prefix", ""), phases=transform.get("phase_seconds"),
+            reused=reused or None, docker_prefix=checkpoint.get("docker_prefix", docker_prefix),
+            phases=transform.get("phase_seconds"),
         )
     write_time_csv(run, timings)
 

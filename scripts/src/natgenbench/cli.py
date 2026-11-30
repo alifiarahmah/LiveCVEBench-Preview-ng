@@ -5,11 +5,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
-from uuid import uuid4
 
 from .utils.fs import load_mapping
 from .utils.process import ConfigurationNeeded
-from .config import FIXTURE, FUNCTIONAL_GRADING_NOTE, MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS
+from .config import (
+    DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, FIXTURE, FUNCTIONAL_GRADING_NOTE,
+    MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS,
+)
 from .report.results import selection_summary
 from .runner import benchmark_environment, execute
 from .docker.cache import CACHE_ROOT
@@ -17,7 +19,7 @@ from .tasks import NEEDS_REVIEW, VERIFIED_SUITE, select_tasks
 
 
 def run_id():
-    return datetime.now(timezone.utc).strftime("%Y%m%dt%H%M%Sz") + "-" + uuid4().hex[:8]
+    return datetime.now(timezone.utc).strftime("%Y%m%dt%H%M%S.%fz")
 
 
 def bench(argv=None):
@@ -44,13 +46,20 @@ def bench(argv=None):
     parser.add_argument("--task-id", action="append", default=[], help="Include a task ID glob; repeat to include more")
     parser.add_argument("--exclude-task-id", action="append", default=[], help="Exclude a task ID glob; repeat to exclude more")
     parser.add_argument("--dry-run", action="store_true", help="Show the tasks and maximum trials without running them")
-    parser.add_argument("--output", type=Path, default=ROOT / "runs/natgen-bench")
+    parser.add_argument("--output", type=Path, default=ROOT / "runs/natgen-bench",
+                        help="Parent directory for automatic run directories (default: runs/natgen-bench)")
     parser.add_argument("--run-dir", type=Path,
-                        help="Reuse an existing run directory so completed tasks are skipped")
+                        help="Create or resume a run in this directory (default: a UTC timestamp under --output)")
     parser.add_argument("--tb", type=Path, help="Terminal-Bench executable (defaults to the active venv, then .venv-tb)")
+    parser.add_argument("--global-agent-timeout-sec", type=int, default=DEFAULT_AGENT_TIMEOUT_SEC,
+                        help="Timeout in seconds for each agent trial (default: %(default)s)")
+    parser.add_argument("--global-test-timeout-sec", type=int, default=DEFAULT_TEST_TIMEOUT_SEC,
+                        help="Timeout in seconds for each test run (default: %(default)s)")
     parser.add_argument("--docker-prefix",
                         help="Prefix for Docker image repositories and Terminal-Bench run IDs so images and containers identify this run (default: none)")
     args = parser.parse_args(argv)
+    if args.global_agent_timeout_sec <= 0 or args.global_test_timeout_sec <= 0:
+        parser.error("Agent and test timeouts must be positive")
     docker_prefix = args.docker_prefix or ""
     if docker_prefix and not re.fullmatch(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?", docker_prefix):
         parser.error("--docker-prefix must be lowercase letters, digits, dots, dashes or underscores, "
@@ -117,7 +126,11 @@ def bench(argv=None):
             fixture=args.fixture, models=models,
             skip_baseline=args.skip_baseline, reuse_baseline=args.reuse_baseline,
             docker_prefix=docker_prefix, cache_root=None if args.no_variant_cache else CACHE_ROOT,
+            agent_timeout_sec=args.global_agent_timeout_sec, test_timeout_sec=args.global_test_timeout_sec,
         )
+    except KeyboardInterrupt:
+        print("Benchmark interrupted.", file=sys.stderr, flush=True)
+        return 130
     except ConfigurationNeeded as error:
         print(f"Aborting: {error}", file=sys.stderr, flush=True)
         return 1

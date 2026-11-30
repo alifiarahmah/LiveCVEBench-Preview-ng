@@ -1,0 +1,113 @@
+import csv
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from signal import SIGINT
+from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import call, patch
+
+from natgenbench import cli, layout, runner
+from natgenbench.config import MODELS, ROOT
+from natgenbench.docker import images
+from natgenbench.tasks import Task
+
+
+class RunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.run = Path(self.enterContext(TemporaryDirectory()))
+        self.task = Task(self.run / "inventory", grading_fingerprint="inventory")
+        self.model = next(iter(MODELS))
+        self.enterContext(redirect_stdout(StringIO()))
+        self.stderr = self.enterContext(redirect_stderr(StringIO()))
+        self.enterContext(patch.object(runner, "docker_health"))
+        self.enterContext(patch.object(runner, "ensure_test_tools"))
+        self.enterContext(patch.object(runner, "task_image_scope", return_value=nullcontext()))
+        self.enterContext(patch.object(runner, "prepare_task", side_effect=self.prepare_task))
+        self.enterContext(patch.object(runner, "stage_task", side_effect=lambda task, path, *_: path.mkdir()))
+        self.enterContext(patch.object(runner, "stage_transformed", side_effect=lambda task, source, path: path.mkdir()))
+        self.enterContext(patch.object(runner, "transform_task", side_effect=lambda *args, **kwargs: {
+            "status": "validated",
+        }))
+
+    @staticmethod
+    def prepare_task(task, *args):
+        task.baseline_image = "inventory"
+        task.baseline_id = "inventory-image"
+        return {}, []
+
+    def test_retries_incomplete_task_and_reuses_completed_checkpoint(self):
+        checkpoint = layout.checkpoint(self.run, self.task.name)
+        checkpoint.parent.mkdir(parents=True)
+        runner.write_json_atomic(checkpoint, {
+            "task_path": str(self.task.path),
+            "grading_fingerprint": self.task.grading_fingerprint,
+            "variant_recipe": runner.cache.recipe(self.task, {}, False),
+            "baseline_image": "inventory",
+            "baseline_id": "inventory-image",
+            "baseline": {self.model: "missing_result"},
+            "natgen": {self.model: "passed"},
+            "transform": {"status": "validated"},
+        })
+        failed = runner.BenchRun({self.task.name: "failed"})
+        missing = runner.BenchRun({self.task.name: "missing_result"})
+        passed = runner.BenchRun({self.task.name: "passed"})
+        with patch.object(runner, "benchmark", side_effect=[failed, missing, failed, passed]) as benchmark:
+            self.assertEqual(runner.execute(None, [self.task], {}, self.run, "", models=[self.model]), 1)
+            self.assertFalse(checkpoint.exists())
+            self.task = Task(self.task.path, grading_fingerprint=self.task.grading_fingerprint)
+            self.assertEqual(runner.execute(None, [self.task], {}, self.run, "", models=[self.model]), 0)
+            self.assertTrue(checkpoint.is_file())
+            self.task = Task(self.task.path, grading_fingerprint=self.task.grading_fingerprint)
+            self.assertEqual(runner.execute(None, [self.task], {}, self.run, "", models=[self.model]), 0)
+            self.assertEqual(benchmark.call_count, 4)
+
+    def test_builds_shared_test_tools_only_when_missing(self):
+        log = layout.docker_log(self.run)
+        with patch.object(images, "command", side_effect=[b"", b"", b"image-id\n"]) as docker:
+            images.ensure_test_tools(log)
+            images.ensure_test_tools(log)
+        image = "livecvebench/test-tools:1"
+        lookup = call(["docker", "image", "ls", "--quiet", "--filter", f"reference={image}"], log, 30)
+        self.assertEqual(docker.call_args_list, [
+            lookup,
+            call(["docker", "build", "--tag", image, str(ROOT / "tools/test-tools")], log, 1800),
+            lookup,
+        ])
+
+    def test_checkpoint_accepts_intentionally_omitted_stages(self):
+        record = {"transform": {"status": "unchanged"}, "baseline": {self.model: "passed"}, "natgen": {}}
+        self.assertTrue(runner.checkpoint_complete(record, [self.model], True))
+        record = {"transform": {"status": "validated"}, "baseline": {}, "natgen": {self.model: "passed"}}
+        self.assertTrue(runner.checkpoint_complete(record, [self.model], False))
+        self.assertFalse(runner.checkpoint_complete(record, [self.model], True))
+
+    def test_interrupt_reports_active_trial_and_keeps_pending_trials_distinct(self):
+        cases = (("baseline", "Baseline", None), ("baseline", "Baseline", -SIGINT), ("natgen", "NatGen", 130))
+        for stage, label, returncode in cases:
+            with self.subTest(stage=stage, returncode=returncode):
+                with TemporaryDirectory(dir=self.run) as directory:
+                    run = Path(directory)
+                    task = Task(self.task.path)
+                    with patch.object(cli, "select_tasks", return_value=[task]), patch.object(
+                        cli, "benchmark_environment", return_value=(Path("tb"), "")
+                    ), patch.object(
+                        runner.subprocess, "run", return_value=CompletedProcess(["tb"], returncode),
+                        side_effect=KeyboardInterrupt if returncode is None else None,
+                    ) as subprocess_run:
+                        args = ["--dataset", str(task.path), "--run-dir", str(run)]
+                        if stage == "natgen":
+                            args.append("--skip-baseline")
+                        self.assertEqual(cli.main(args), 130)
+                    subprocess_run.assert_called_once()
+                    self.assertIn("Benchmark interrupted.", self.stderr.getvalue())
+                    summary = layout.summary(run).read_text()
+                    self.assertIn("Run interrupted. Results are partial.", summary)
+                    self.assertEqual("NatGen manifest]" in summary, stage == "natgen")
+                    self.assertFalse(layout.checkpoint(run, task.name).exists())
+                    with layout.results_csv(run).open(newline="") as report:
+                        active, pending = csv.DictReader(report)
+                    self.assertEqual(active[stage], "interrupted")
+                    self.assertIn(f"{label} interrupted", active["reason"])
+                    self.assertEqual(pending[stage], "not_run")

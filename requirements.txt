@@ -1,0 +1,9 @@
+# Python 3.12 or 3.13. The tree-sitter binding is pinned: the vendored parser
+# (tools/NatGen/create_tree_sitter_parser.py) needs Language.build_library, and
+# tree-sitter and numpy versions are part of the variant-cache recipe.
+terminal-bench==0.2.18
+python-dotenv==1.2.4
+tree-sitter==0.20.4
+numpy==2.5.5
+PyYAML==6.0.3
+nltk==3.10.4

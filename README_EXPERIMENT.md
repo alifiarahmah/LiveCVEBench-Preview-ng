@@ -44,7 +44,7 @@ docker compose version --short
 .venv/bin/python -c 'from importlib.metadata import version; print(version("terminal-bench"))'
 ```
 
-Keep `OPENROUTER_API_KEY` in the local `.env` file. The launch command below loads that file for the benchmark subprocess.
+Keep `OPENROUTER_API_KEY` in the repository root’s `.env` file. The benchmark loads it automatically before setup. Values in `.env` take precedence over exported variables.
 
 ## 2. Preview the task selection
 
@@ -81,41 +81,23 @@ To select a whole folder, replace `--first-ten-verified` with `--dataset tasks/L
 
 `--task` matches an exact directory name and errors on an unknown ID. `--task-id` and `--exclude-task-id` are `fnmatch` globs. Passing either `--task` or `--task-id` narrows the set; exclusions always apply. The same flags work on a real run, so a partial rerun only schedules the selected tasks.
 
-## 3. Run with longer timeouts
+## 3. Run the benchmark
 
-Use **900 seconds (15 minutes) for OpenCode** and **300 seconds (5 minutes) for tests** on both images. The wrapper passes the limits to Terminal-Bench and is removed when the command exits.
+Both images use a default timeout of **900 seconds (15 minutes) for OpenCode** and **300 seconds (5 minutes) for tests**. Set `--global-agent-timeout-sec` or `--global-test-timeout-sec` to override either limit.
 
-```zsh
-(
-  set -e
-  set -a
-  source ./.env
-  set +a
+Before preparing tasks, the benchmark builds `livecvebench/test-tools:1` from `tools/test-tools` if the tag is missing from the active Docker context.
 
-  tb_with_timeouts=$(mktemp "$PWD/.venv/bin/tb-timeouts.XXXXXX")
-  trap 'rm -f "$tb_with_timeouts"' EXIT
-
-  cat > "$tb_with_timeouts" <<'SH'
-#!/bin/sh
-exec "$(dirname "$0")/tb" "$@" \
-  --global-agent-timeout-sec 900 \
-  --global-test-timeout-sec 300
-SH
-  chmod +x "$tb_with_timeouts"
-
-  .venv/bin/python scripts/natgen_bench.py \
-    --first-ten-verified \
-    --model deepseek-v4.1-flash \
-    --tb "$tb_with_timeouts" \
-    --run-dir ./runs/natgen-bench/first-ten-900s-300s
-)
+```bash
+.venv/bin/python scripts/natgen_bench.py \
+  --first-ten-verified \
+  --model deepseek-v4.1-flash
 ```
 
-Use a fresh `--run-dir` when changing timeout budgets so all trials in the comparison use the same limits. Repeat the same command with the same directory to resume using matching task checkpoints. The runner removes each task's image tags after its last trial.
+The benchmark creates and prints a directory such as `runs/natgen-bench/20261130t023456.123456z` using the current UTC time. To resume from matching task checkpoints, repeat the command with `--run-dir` set to the printed path. Start a fresh run when changing timeout budgets so all trials in the comparison use the same limits. The runner removes each task's image tags after its last trial.
 
 ## 4. Read the results
 
-In `runs/natgen-bench/first-ten-900s-300s/`, start with:
+Open the printed run directory and look for these artifacts.
 
 | Artifact | What to look for |
 | --- | --- |
@@ -134,8 +116,8 @@ In the earlier `2-first-ten-verified` run, six trials hit the 360-second agent l
 `time.csv` is written during the run. Rebuild it after moving or renaming a run directory, or compare suite timings across raw Terminal-Bench runs:
 
 ```bash
-# regenerate time.csv for one run
-.venv/bin/python scripts/natgen_bench.py time runs/natgen-bench/first-ten-900s-300s
+# regenerate time.csv for one run (replace RUN_ID with the printed directory name)
+.venv/bin/python scripts/natgen_bench.py time runs/natgen-bench/RUN_ID
 
 # suite timings from raw Terminal-Bench run directories
 .venv/bin/python scripts/natgen_bench.py time \

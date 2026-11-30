@@ -28,7 +28,10 @@ uv pip install --python .venv-tb/bin/python 'terminal-bench==0.2.18'
 .venv/bin/python scripts/natgen_bench.py --fixture --dry-run
 ```
 
-Set `OPENROUTER_API_KEY` in the environment on Moon. The live fixture makes up
+Put `OPENROUTER_API_KEY` in the repository root’s `.env` on Moon or export it in
+the shell. The benchmark loads `.env` before setup and gives it precedence over
+exported values. Install `python-dotenv` in the venv that launches the driver
+to use `.env`. The live fixture makes up
 to four paid trials: two models on the baseline and two on the NatGen image.
 Each uses OpenCode 2.2.5 inside its own task container.
 Terminal-Bench launches its built-in OpenCode agent with the full OpenRouter

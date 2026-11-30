@@ -75,16 +75,16 @@ without a reviewed check entry report `needs-review` and are skipped before any
 image is built. `--first-ten-verified` requires the verified suite and takes the
 first ten `cve-<year>-<id>` directories in lexicographic order.
 
-Real runs add `--model`, `--tb`, and `--run-dir`:
+Omit `--dry-run` to run the benchmark. Use `--model` to select a model:
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py \
-  --first-ten-verified --model deepseek-v4.1-flash \
-  --tb "$tb_with_timeouts" \
-  --run-dir ./runs/natgen-bench/first-ten-900s-300s
+  --first-ten-verified --model deepseek-v4.1-flash
 ```
 
-Repeating the same `--run-dir` resumes from per-task checkpoints. Use a fresh
+Runs default to a timestamped directory under `runs/natgen-bench/`. Pass the
+printed path to `--run-dir` to resume from per-task checkpoints. The default
+timeouts are 900 seconds for the agent and 300 seconds for tests. Use a fresh
 directory when changing timeout budgets.
 
 Other bench flags: `--skip-baseline` (NatGen only), `--reuse-baseline RUN`

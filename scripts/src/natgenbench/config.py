@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "examples/natgen-bench"
 TB_VERSION = "0.2.18"
 OPENCODE_VERSION = "2.2.5"
+DEFAULT_AGENT_TIMEOUT_SEC = 900
+DEFAULT_TEST_TIMEOUT_SEC = 300
 MODELS = {
     "gpt-6.1-sol": "openrouter/openai/gpt-6.1-sol",
     "deepseek-v4.1-flash": "openrouter/deepseek/deepseek-v4.1-flash",

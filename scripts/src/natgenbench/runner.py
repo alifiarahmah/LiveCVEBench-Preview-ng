@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+from signal import SIGINT
 import subprocess
 import sys
 
@@ -13,11 +14,12 @@ from .utils.fs import write_json_atomic
 from .utils.process import ConfigurationNeeded
 from . import layout, timing
 from .config import (
-    COMPARISONS, COMPLETED, MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, trial_run_id,
+    COMPARISONS, COMPLETED, DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, MODELS,
+    OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, trial_run_id,
 )
 from .docker import cache
 from .docker.compose import prepare_task
-from .docker.images import docker_down, docker_health, task_image_scope, write_task_state
+from .docker.images import docker_down, docker_health, ensure_test_tools, task_image_scope, write_task_state
 from .docker.transform import transform_task
 from .transform import PARSER, natgen
 from .report.results import preparation_status, read_results, write_reports
@@ -31,7 +33,8 @@ class BenchRun:
     error: str = ""
 
 
-def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_ids):
+def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_ids,
+              agent_timeout_sec=DEFAULT_AGENT_TIMEOUT_SEC, test_timeout_sec=DEFAULT_TEST_TIMEOUT_SEC):
     tasks = set(task_ids)
     if not tasks:
         print(f"{stage} {model}: no eligible tasks", flush=True)
@@ -45,6 +48,7 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
         "--agent", "opencode",
         "--model", MODELS[model], "--agent-kwarg", f"version={OPENCODE_VERSION}",
         "--n-concurrent", "1", "--n-attempts", "1", "--output-path", str(output_dir),
+        "--global-agent-timeout-sec", str(agent_timeout_sec), "--global-test-timeout-sec", str(test_timeout_sec),
         # The driver owns image cleanup. Terminal-Bench still stops the trial containers.
         "--run-id", run_id, "--no-upload-results", "--no-rebuild", "--no-cleanup",
     ]
@@ -56,6 +60,8 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
                 command, stdout=log, stderr=subprocess.STDOUT, check=False,
                 env={**os.environ, "OPENROUTER_API_KEY": api_key},
             )
+        if process.returncode in (-SIGINT, 128 + SIGINT):
+            raise KeyboardInterrupt
         error = f"Terminal-Bench exited {process.returncode}" if process.returncode else ""
         if raw.is_file():
             results = read_results(raw, tasks)
@@ -75,15 +81,20 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
     return BenchRun(results, raw if raw.is_file() else None, error)
 
 
-def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix=""):
+def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix="", *, agent_timeout_sec, test_timeout_sec):
     grades = {}
     stage_dir = layout.stage_dir(run, task.name, stage)
     for model, aggregate in runs.items():
         docker_health(layout.docker_log(run))
-        result = benchmark(
-            tb, stage, model, stage_dir, stage_dir, api_key,
-            run_id=trial_run_id(model, docker_prefix), task_ids=[task.name],
-        )
+        try:
+            result = benchmark(
+                tb, stage, model, stage_dir, stage_dir, api_key,
+                run_id=trial_run_id(model, docker_prefix), task_ids=[task.name],
+                agent_timeout_sec=agent_timeout_sec, test_timeout_sec=test_timeout_sec,
+            )
+        except KeyboardInterrupt:
+            aggregate.results[task.name] = "interrupted"
+            raise
         if docker_down(result.error):
             raise ConfigurationNeeded(f"Docker became unavailable: {result.error}")
         grades[model] = result.results.get(task.name, "missing_result")
@@ -93,7 +104,7 @@ def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix=""):
 
 
 def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, fixture, do_baseline,
-             docker_prefix="", cache_root=cache.CACHE_ROOT):
+             docker_prefix="", cache_root=cache.CACHE_ROOT, agent_timeout_sec, test_timeout_sec):
     state = layout.task_dir(run, task.name)
     state.mkdir(parents=True, exist_ok=True)
     baseline_ds = layout.stage_dir(run, task.name, "baseline")
@@ -114,6 +125,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
             print(f"{task.name}: resumed from {done_file}", flush=True)
             return
 
+        done_file.unlink(missing_ok=True)
         try:
             compose, files = prepare_task(task, profiles, run, reserve_image)
             if baseline_ds.exists():
@@ -134,7 +146,10 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
         if task.review is not None:
             record["grading"] = "functional-only"
         if do_baseline:
-            record["baseline"] = evaluate_stage(tb, "baseline", task, run, api_key, baseline, docker_prefix)
+            record["baseline"] = evaluate_stage(
+                tb, "baseline", task, run, api_key, baseline, docker_prefix,
+                agent_timeout_sec=agent_timeout_sec, test_timeout_sec=test_timeout_sec,
+            )
 
         preparation_started = datetime.now(timezone.utc).isoformat()
         directory = layout.natgen_dir(run, task.name)
@@ -161,16 +176,27 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
         if docker_down(transform_reason):
             raise ConfigurationNeeded(f"Docker became unavailable: {transform_reason}")
         if task.transform["status"] in COMPARISONS:
-            record["natgen"] = evaluate_stage(tb, "natgen", task, run, api_key, transformed, docker_prefix)
+            record["natgen"] = evaluate_stage(
+                tb, "natgen", task, run, api_key, transformed, docker_prefix,
+                agent_timeout_sec=agent_timeout_sec, test_timeout_sec=test_timeout_sec,
+            )
 
         record["transform"] = task.transform
-        write_task_state(done_file, record)
+        if checkpoint_complete(record, transformed, do_baseline):
+            write_task_state(done_file, record)
 
 
 def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
-            skip_baseline=False, reuse_baseline=None, docker_prefix="", cache_root=cache.CACHE_ROOT):
+            skip_baseline=False, reuse_baseline=None, docker_prefix="", cache_root=cache.CACHE_ROOT,
+            agent_timeout_sec=DEFAULT_AGENT_TIMEOUT_SEC, test_timeout_sec=DEFAULT_TEST_TIMEOUT_SEC):
     runnable = [task for task in tasks if not task.review_error]
-    checkpoints = {task.name: checkpoint_for(task, run, docker_prefix, profiles, fixture) for task in runnable}
+    do_baseline = reuse_baseline is None and not skip_baseline
+    checkpoints = {
+        task.name: checkpoint_for(task, run, docker_prefix, profiles, fixture, models, do_baseline)
+        for task in runnable
+    }
+    if runnable:
+        ensure_test_tools(layout.docker_log(run))
     for task in runnable:
         saved = checkpoints[task.name]
         if saved is not None:
@@ -185,7 +211,6 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
                     raise ConfigurationNeeded(f"{task.name}: baseline image changed. Choose a fresh --run-dir.")
     baseline = {model: BenchRun() for model in models}
     transformed = {model: BenchRun() for model in models}
-    do_baseline = reuse_baseline is None and not skip_baseline
     natgen_only = skip_baseline and reuse_baseline is None
     model_names = [MODELS[model] for model in models]
     timings = {}
@@ -193,6 +218,7 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
         pending = (timing.SKIPPED if natgen_only else None, None, None)
         timings[task.name] = dict.fromkeys(model_names, (timing.SKIPPED,) * 3 if task.review_error else pending)
     reused_times = None
+    interrupted = False
 
     try:
         if not runnable:
@@ -224,6 +250,7 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
             run_task(
                 tb, task, profiles, run, api_key, baseline, transformed, checkpoints[task.name],
                 fixture=fixture, do_baseline=do_baseline, docker_prefix=docker_prefix, cache_root=cache_root,
+                agent_timeout_sec=agent_timeout_sec, test_timeout_sec=test_timeout_sec,
             )
             if checkpoints[task.name] is None:
                 timings[task.name] = timing.task_times(
@@ -232,13 +259,16 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
                     docker_prefix=docker_prefix, phases=task.transform.get("phase_seconds"),
                 )
             timing.write_time_csv(run, timings)
+    except KeyboardInterrupt:
+        interrupted = True
+        raise
     finally:
         for runs in (baseline, transformed):
             for result in runs.values():
                 if result.path is None and result.results:
                     result.path = run / "tasks"
-        write_reports(run, tasks, baseline, transformed, models, natgen_only=natgen_only)
-        timing.regenerate(run)
+        write_reports(run, tasks, baseline, transformed, models, natgen_only=natgen_only, interrupted=interrupted)
+        timing.regenerate(run, docker_prefix=docker_prefix)
 
     # A graded failure is a benchmark result. A missing grade is an execution failure.
     required = (transformed,) if not do_baseline else (baseline, transformed)
@@ -287,7 +317,24 @@ def load_done(path):
     return saved if isinstance(saved, dict) else None
 
 
-def checkpoint_for(task, run, docker_prefix, profiles, fixture):
+def checkpoint_complete(record, models, do_baseline):
+    transform = record.get("transform")
+    status = transform.get("status") if isinstance(transform, dict) else None
+    if not status or status == "not_run":
+        return False
+    required = []
+    if do_baseline:
+        required.append("baseline")
+    if status in COMPARISONS:
+        required.append("natgen")
+    for stage in required:
+        grades = record.get(stage)
+        if not isinstance(grades, dict) or any(grades.get(model) not in COMPLETED for model in models):
+            return False
+    return True
+
+
+def checkpoint_for(task, run, docker_prefix, profiles, fixture, models, do_baseline):
     saved = load_done(layout.checkpoint(run, task.name))
     if saved is not None and (
         saved.get("task_path") != str(task.path)
@@ -299,7 +346,9 @@ def checkpoint_for(task, run, docker_prefix, profiles, fixture):
             f"{task.name}: checkpoint cannot be verified against the current grading and transformation inputs. "
             "Choose a fresh --run-dir."
         )
-    return saved
+    if saved is not None and checkpoint_complete(saved, models, do_baseline):
+        return saved
+    return None
 
 
 def terminal_bench_path(explicit):
@@ -312,9 +361,19 @@ def terminal_bench_path(explicit):
 
 
 def benchmark_environment(parser, explicit_tb):
+    env_file = ROOT / ".env"
+    if env_file.is_file():
+        try:
+            from dotenv import load_dotenv
+
+            load_dotenv(env_file, override=True)
+        except ImportError:
+            parser.error("Install python-dotenv in the benchmark venv to load .env")
+        except (OSError, UnicodeError):
+            parser.error(f"Could not read {env_file}")
     api_key = os.environ.pop("OPENROUTER_API_KEY", "")
     if not api_key:
-        parser.error("Export OPENROUTER_API_KEY before running the evaluation")
+        parser.error("Set OPENROUTER_API_KEY in the repository .env or export it before running the evaluation")
     tb = terminal_bench_path(explicit_tb)
     if not tb.is_file() or not os.access(tb, os.X_OK) or not (tb.parent / "python").is_file():
         parser.error(f"Install terminal-bench=={TB_VERSION} in a Python 3.12+ venv, or pass --tb /path/to/venv/bin/tb")
