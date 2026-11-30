@@ -24,6 +24,7 @@ TASK_SPEC = Path("task.yaml")
 TEST_RUNNER = Path("run-tests.sh")
 TESTS = Path("tests")
 FUNCTIONAL_TEST = TESTS / "test_func.py"
+CONFTEST = TESTS / "conftest.py"
 COMPOSE = Path("docker-compose.yaml")
 REVIEWED_FILES = (TASK_SPEC, TEST_RUNNER, FUNCTIONAL_TEST, COMPOSE)
 TASK_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
@@ -39,6 +40,7 @@ class Review:
     instruction: str | None
     profile: dict
     shared_tools_digest: str | None = None
+    conftest_digest: str | None = None
 
 
 @dataclass
@@ -65,14 +67,17 @@ def load_reviews(path):
             raise ValueError(f"{path}: invalid reviewed task entry {name!r}")
         digest = entry.get("input_digest")
         shared_digest = entry.get("shared_tools_digest")
+        conftest_digest = entry.get("conftest_digest")
         tests = entry.get("tests")
         instruction = entry.get("instruction")
         profile = entry.get("profile", {})
-        if (entry.keys() - {"input_digest", "shared_tools_digest", "tests", "instruction", "profile"}
+        if (entry.keys() - {"input_digest", "shared_tools_digest", "conftest_digest", "tests", "instruction", "profile"}
                 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
                 or ("shared_tools_digest" in entry and (
                     not isinstance(shared_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", shared_digest)
                     or shared_digest == digest))
+                or ("conftest_digest" in entry and (
+                    not isinstance(conftest_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", conftest_digest)))
                 or not isinstance(tests, list) or not tests
                 or any(not isinstance(test, str) or not TEST_SELECTOR.fullmatch(test) for test in tests)
                 or len(set(tests)) != len(tests)
@@ -82,7 +87,7 @@ def load_reviews(path):
             profile = profile_for({name: profile}, name, repository_source=True, discover_roots=True)
         except ConfigurationNeeded as error:
             raise ValueError(f"{path}: invalid profile for {name}: {error}") from error
-        reviews[name] = Review(digest, tuple(tests), instruction, profile, shared_digest)
+        reviews[name] = Review(digest, tuple(tests), instruction, profile, shared_digest, conftest_digest)
     return reviews
 
 
@@ -194,11 +199,20 @@ def reviewed_task_inputs(task):
         raise ValueError(f"Review requires a `{runner}` command at the start of a line")
     tests = [f"{FUNCTIONAL_TEST.name}::{selector}" for selector in task.review.tests]
     command = f"exec {runner} " + shlex.join(["-rA", "--tb=short", *tests])
-    return {
+    inputs = {
         TASK_SPEC: yaml.safe_dump(config, sort_keys=False),
         TEST_RUNNER: f"{setup}\n{command}\n",
         FUNCTIONAL_TEST: reviewed_test_module(contents[2], task.review.tests),
     }
+    if task.review.conftest_digest is not None:
+        path = task.path / CONFTEST
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Review requires a regular {CONFTEST} file")
+        fixture = path.read_text(encoding="utf-8")
+        if sha256(fixture.encode("utf-8")).hexdigest() != task.review.conftest_digest:
+            raise ValueError(f"Reviewed {CONFTEST} changed")
+        inputs[CONFTEST] = fixture
+    return inputs
 
 
 def patch_only_files(task):

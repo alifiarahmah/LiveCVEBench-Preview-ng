@@ -6,6 +6,7 @@
 cve-2025-10116:
   input_digest: 551542b2bd653e7fa1dcaf7bb970651cfa40eaf7411eabc07b9e3771b295d583
   shared_tools_digest: 841070d5bb5e16a7fa85e47f8b11aa8fd23773e1039119bf26b2355412ff2780
+  conftest_digest: 1ca19dcfe6e79dd9cd9795694a7d384218e852107f52d7beefab7e60e04ccaf0
   tests:
   - TestAuthentication::test_login_with_valid_credentials
   - TestAuthentication::test_login_with_invalid_credentials

@@ -139,6 +139,10 @@ repair prompt, test setup, Compose configuration, and selected functional
 tests before recording the digest. The staged runner preserves the setup
 before its `uv run pytest` invocation and runs the selected checks.
 
+If the functional tests use `tests/conftest.py`, review that file and set
+`conftest_digest` to the SHA-256 of its UTF-8 text with LF line endings. The
+benchmark verifies the digest before staging the file for both variants.
+
 Tasks that use the shared pytest tools record that digest as
 `shared_tools_digest` instead, and keep the equivalent `uv run pytest` form as
 `input_digest`. The staged runner then keeps the `"${pytest_command[@]}"`
