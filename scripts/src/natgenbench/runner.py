@@ -271,10 +271,16 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
         timing.regenerate(run, docker_prefix=docker_prefix)
 
     # A graded failure is a benchmark result. A missing grade is an execution failure.
-    required = (transformed,) if not do_baseline else (baseline, transformed)
+    variant_required = [
+        task for task in runnable
+        if (task.transform.get("scope"), task.transform.get("status")) != ("affected-files", "unchanged")
+    ]
+    required = [(transformed, variant_required)]
+    if do_baseline:
+        required.append((baseline, runnable))
     return int(any(
-        result.error or any(result.results.get(task.name) not in COMPLETED for task in runnable)
-        for runs in required for result in runs.values()
+        result.error or any(result.results.get(task.name) not in COMPLETED for task in expected)
+        for runs, expected in required for result in runs.values()
     ))
 
 
@@ -320,7 +326,7 @@ def load_done(path):
 def checkpoint_complete(record, models, do_baseline):
     transform = record.get("transform")
     status = transform.get("status") if isinstance(transform, dict) else None
-    if not status or status == "not_run":
+    if status not in COMPARISONS and status != "unchanged":
         return False
     required = []
     if do_baseline:

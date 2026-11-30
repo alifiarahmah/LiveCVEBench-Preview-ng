@@ -15,6 +15,7 @@ from .config import (
 from .report.results import selection_summary
 from .runner import benchmark_environment, execute
 from .docker.cache import CACHE_ROOT
+from .docker.profiles import profile_for
 from .tasks import NEEDS_REVIEW, VERIFIED_SUITE, select_tasks
 
 
@@ -35,6 +36,8 @@ def bench(argv=None):
                         help="Terminal-Bench task directory or dataset containing task directories")
     parser.add_argument("--checks", type=Path, help="YAML catalog of additional reviewed functional checks")
     parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings for the reviewed dataset")
+    parser.add_argument("--repository-source", action="store_true",
+                        help="Transform the full application source tree instead of affected files")
     parser.add_argument("--model", action="append", choices=list(MODELS), default=[],
                         help="Model to evaluate; repeat to select multiple (default: all)")
     parser.add_argument("--no-variant-cache", action="store_true", help="Bypass validated-image cache reads and writes")
@@ -86,15 +89,28 @@ def bench(argv=None):
     runnable = [task for task in tasks if not task.review_error]
     if args.reuse_baseline and any(task.review is not None for task in runnable):
         parser.error("Tasks from the checks catalog require baseline results from the same paired run")
+    repository_source = args.repository_source or args.fixture
+    missing_targets = []
     for task in runnable:
-        if task.review is not None and task.review.profile:
-            overrides = profiles.get(task.name, {})
-            if not isinstance(overrides, dict):
-                parser.error(f"Invalid profile for {task.name}")
-            profiles[task.name] = {**task.review.profile, **overrides}
+        overrides = profiles.get(task.name, {})
+        if not isinstance(overrides, dict):
+            parser.error(f"Invalid profile for {task.name}")
+        profile = {**(task.review.profile if task.review else {}), **overrides}
+        if repository_source:
+            profile.pop("affected_files", None)
+        elif "affected_files" not in profile:
+            missing_targets.append(task.name)
+        try:
+            profiles[task.name] = profile_for({task.name: profile}, task.name, repository_source=True,
+                                              discover_roots=True)
+        except ConfigurationNeeded as error:
+            parser.error(f"{task.name}: {error}")
+    if missing_targets:
+        parser.error(f"Set affected_files in task profiles or use --repository-source: {', '.join(missing_targets)}")
     if args.dry_run:
         print(f"Dataset: {dataset}")
         print(selection_summary(tasks))
+        print(f"NatGen scope: {'repository' if repository_source else 'affected files'}")
         for task in tasks:
             status = f"{NEEDS_REVIEW} ({task.review_error})" if task.review_error else "runnable"
             print(f"  {task.name}: {status}")

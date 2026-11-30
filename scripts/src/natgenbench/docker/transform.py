@@ -43,8 +43,11 @@ def transform_task(task, profiles, directory, reserve_image, *, fixture=False, c
     cache_status = "bypassed"
     key = None
     identity = None
+    scope = {"scope": "repository"}
     try:
         profile = profile_for(profiles, task.name, repository_source=True, discover_roots=True)
+        if "affected_files" in profile:
+            scope = {"scope": "affected-files", "affected_files": profile["affected_files"]}
         log = directory / "docker.log"
         identity = cache.baseline_identity(task, log)
         if cache_root is None or "smoke" not in profile:
@@ -67,6 +70,6 @@ def transform_task(task, profiles, directory, reserve_image, *, fixture=False, c
         report = {"status": "failed", "reason": str(error)}
     return {
         "task": task.name, "seed": 0, "transformations": TRANSFORM_NAMES, "baseline_image": task.baseline_image,
-        **report, "phase_seconds": phases, "variant_cache": cache_status, "variant_key": key,
+        **scope, **report, "phase_seconds": phases, "variant_cache": cache_status, "variant_key": key,
         "baseline_platform_image": identity,
     }

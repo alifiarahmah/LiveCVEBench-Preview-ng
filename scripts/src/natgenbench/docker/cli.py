@@ -73,6 +73,8 @@ def main(argv=None):
             directory.mkdir()
         try:
             profile = profile_for(profiles, task.name, args.repository_source)
+            if args.repository_source:
+                profile.pop("affected_files", None)
             plan = describe_task(task, profile)
             # Build argument values may contain credentials. Keep only names in reports.
             result["plan"] = {**plan, **({"args": sorted(plan["args"])} if "args" in plan else {})}

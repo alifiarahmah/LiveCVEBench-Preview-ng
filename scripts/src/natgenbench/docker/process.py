@@ -13,7 +13,7 @@ from ..utils.fs import write_json_atomic
 from ..utils.process import CommandFailed, ConfigurationNeeded, command
 from ..transform import PARSER
 from .overlay import build_overlay, rebuild_instruction
-from .sources import select_sources
+from .sources import UNAVAILABLE_TARGET_REASONS, report_file, select_sources
 
 
 @contextmanager
@@ -58,16 +58,27 @@ def process_task(plan, profile, directory, args, *, reserve_image=None, phases=N
         workdir = image_info["Config"].get("WorkingDir") or ""
         if image_info["Os"] != "linux":
             raise ConfigurationNeeded("Only Linux container images are supported")
-        coverage = [] if args.repository_source else None
+        affected_files = profile.get("affected_files", [])
+        coverage = [] if args.repository_source or affected_files else None
         try:
             with measure(phases, "extraction"), managed_container(docker, baseline) as container:
                 selected = select_sources(
                     docker, container, workdir, directory, profile, coverage,
                 )
-            with measure(phases, "transformation"):
-                records, context, rebuild_needed = build_overlay(
-                    directory, selected, args.seed, args.transform, coverage,
-                )
+            unavailable = []
+            if affected_files:
+                unavailable = [entry for entry in coverage if entry.get("reason") in UNAVAILABLE_TARGET_REASONS]
+            if unavailable:
+                covered = {entry["file"] for entry in coverage}
+                for path in affected_files:
+                    if path not in covered:
+                        report_file(coverage, path, "skipped", reason="affected_scope_configuration")
+                records = []
+            else:
+                with measure(phases, "transformation"):
+                    records, context, rebuild_needed = build_overlay(
+                        directory, selected, args.seed, args.transform, coverage,
+                    )
         finally:
             # Extracted source is staging data. Keep the diff and manifest.
             for path in directory.glob("root-*"):
@@ -79,6 +90,8 @@ def process_task(plan, profile, directory, args, *, reserve_image=None, phases=N
             "files_transformed": len(records),
             "files": records,
         }
+        if affected_files:
+            report["affected_files"] = affected_files
         if coverage is not None:
             coverage.sort(key=lambda entry: entry["file"])
             write_json_atomic(directory / "coverage.json", coverage)
@@ -87,6 +100,9 @@ def process_task(plan, profile, directory, args, *, reserve_image=None, phases=N
             report["coverage_counts"] = {
                 status: counts[status] for status in ("changed", "unchanged", "skipped")
             }
+        if unavailable:
+            details = ", ".join(f"{entry['file']} ({entry['reason']})" for entry in unavailable)
+            return {**report, "status": "configuration-needed", "reason": f"Affected files unavailable: {details}"}
         if not records:
             return {**report, "status": "unchanged"}
         if args.transform_only:

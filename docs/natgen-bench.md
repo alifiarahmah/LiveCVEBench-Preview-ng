@@ -51,8 +51,8 @@ Copy the reviewed dataset to Moon if it is on your local machine.
 scp -r /path/to/reviewed-tasks Moon:LiveCVEBench-Preview/
 ssh Moon
 cd ~/LiveCVEBench-Preview
-.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks --dry-run
-.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks
+.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks --repository-source --dry-run
+.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks --repository-source
 ```
 
 `--dataset` is an alias for `--dataset-path`. Pass a task directory containing
@@ -83,12 +83,17 @@ retry, the runner logs it to `docker.log` and stops. Resume the stopped run with
 grading inputs. Checkpoints created before input fingerprints were recorded
 require a fresh run directory.
 
-Profiles are optional. The driver tries all four transformations and looks for
-application source in the image working directory and common application paths.
-Use `source_roots` to resolve ambiguous paths or `rebuild` for compiled or
-bundled code. An optional `smoke` command should be a self-contained functional
-check that can run against each client image. Both images must pass and produce
-the same stdout to count as validated. See [the Docker runner guide](natgen-docker.md).
+By default the benchmark tries all four transformations on the exact files in
+each task's `affected_files` profile. These are absolute image paths under
+`source_roots`. The bundled catalog supplies the paths for the first ten tasks.
+For other tasks, set both fields in `--profiles` or use `--repository-source`
+to scan the application source tree. Repository mode can discover roots from
+the image working directory and common application paths.
+
+Use `rebuild` for compiled or bundled code. An optional `smoke` command should
+be a self-contained functional check that can run against each client image.
+Both images must pass and produce the same stdout to count as validated.
+See [the Docker runner guide](natgen-docker.md).
 
 ## Run the verified CVE suite
 
@@ -182,10 +187,11 @@ task/model pair as `validated`, `unverified`, `skipped`, or `needs-review`.
 A derived image
 built without a smoke check runs in the unverified group. Each paired rate
 uses tasks graded in both stages for that model, including failed tests.
-When no derived image is available or a smoke check fails, the reports retain
-the baseline grade and record the reason. The driver writes both reports
-before returning a nonzero status for incomplete runnable pairs or runner
-errors. A selection with zero runnable tasks also exits nonzero.
+If the affected files yield no edit, the task contributes a baseline grade and
+appears as skipped in the paired results. Its `coverage.json` records the
+file-level outcomes. Preparation errors and missing grades produce a nonzero
+exit status after the driver writes the reports. A selection with zero runnable
+tasks also exits nonzero.
 
 The summary links to raw Terminal-Bench results and NatGen manifests. Each
 task's trial artifacts live under `tasks/<task-id>/<stage>/<model>/`, next to

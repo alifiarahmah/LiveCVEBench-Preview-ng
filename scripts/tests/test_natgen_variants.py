@@ -1,23 +1,90 @@
+from argparse import Namespace
 import csv
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from natgenbench import timing
 from natgenbench.docker import cache
+from natgenbench.docker.process import process_task
+from natgenbench.docker.profiles import profile_for
 from natgenbench.transform.edits import project_tokens
 from natgenbench.transform.engine import transform_once
 from natgenbench.transform.parser import natgen, nodes, source_parser
-from natgenbench.utils.process import CommandFailed
+from natgenbench.utils.process import CommandFailed, ConfigurationNeeded
 
 
 class SourceTests(unittest.TestCase):
+    def process_affected(self, targets, members, **profile_settings):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        args = Namespace(seed=0, transform=["operand_swap"], repository_source=True,
+                         transform_only=True, build_timeout=30)
+        profile = {"source_roots": ["/app"], "affected_files": targets, **profile_settings}
+
+        def docker(argv, log, timeout, *, stdout_file=None, **options):
+            if argv[1:3] == ["image", "inspect"]:
+                return b'[{"Id":"baseline","Os":"linux","Config":{"WorkingDir":"/app"}}]'
+            if argv[1] == "cp":
+                with tarfile.open(fileobj=stdout_file, mode="w") as archive:
+                    for name, data in members.items():
+                        member = tarfile.TarInfo(name)
+                        member.size = len(data)
+                        archive.addfile(member, BytesIO(data))
+            return b""
+
+        with patch("natgenbench.docker.process.command", side_effect=docker):
+            result = process_task({"image": "baseline"}, profile, directory, args, reserve_image=lambda role: role)
+        coverage = json.loads((directory / "coverage.json").read_text())
+        return result, {entry["file"]: entry for entry in coverage}, directory
+
+    def test_only_exact_affected_files_are_transformed(self):
+        targets = ["/app/repair.php", "/app/lib/other.php"]
+        code = b"<?php if ($count < 4) { echo $count; }"
+        result, coverage, directory = self.process_affected(targets, {
+            "repair.php": code, "repair.php.sibling.php": code,
+            "lib/other.php": code, "lib/neighbor.php": code,
+        })
+        self.assertEqual(result["status"], "transformed")
+        self.assertEqual(set(coverage), set(targets))
+        self.assertTrue(all(entry["status"] == "changed" for entry in coverage.values()))
+        with tarfile.open(directory / "build/overlay.tar") as overlay:
+            self.assertCountEqual([f"/{member.name}" for member in overlay], targets)
+        self.assertNotIn("neighbor.php", (directory / "changes.diff").read_text())
+
+    def test_unavailable_affected_files_stop_the_scope(self):
+        present = "/app/repair.php"
+        missing = "/app/missing.php"
+        excluded = "/app/vendor/other.php"
+        result, coverage, directory = self.process_affected([present, missing, excluded], {
+            "repair.php": b"<?php if ($count < 4) { echo $count; }", "vendor/other.php": b"<?php echo 1;",
+        })
+        self.assertEqual(result["status"], "configuration-needed")
+        self.assertEqual(coverage[missing]["reason"], "missing_affected_file")
+        self.assertEqual(coverage[excluded]["reason"], "default_exclusion")
+        self.assertEqual(coverage[present]["reason"], "affected_scope_configuration")
+        self.assertFalse((directory / "build").exists())
+
+    def test_valid_affected_file_with_no_edit_is_unchanged(self):
+        target = "/app/repair.php"
+        result, coverage, _ = self.process_affected([target], {"repair.php": b"<?php echo 1;"})
+        self.assertEqual(result["status"], "unchanged")
+        self.assertEqual(coverage[target]["reason"], "no_applicable_edit")
+
+    def test_affected_profile_requires_exact_paths_under_roots(self):
+        for targets in ([], ["/app/../other.php"], ["/application/repair.php"], ["/app/*.php"],
+                        ["/app/repair.php", "/app/repair.php"]):
+            with self.subTest(targets=targets), self.assertRaises(ConfigurationNeeded):
+                profile_for({"task": {"source_roots": ["/app"], "affected_files": targets}}, "task")
+
     def test_php_comparison_and_local_binding(self):
         src = "<?php function f($arg) { $local = 4; /* café */ return $local < $arg; }"
         swapped = transform_once("php", src, natgen().OperandSwap, 0)
@@ -89,6 +156,11 @@ class CacheTests(unittest.TestCase):
         key = cache.recipe(task, {"smoke": ["/bin/true"]}, False)
         self.assertNotEqual(key, cache.recipe(task, {"smoke": ["/bin/test", "1"]}, False))
         self.assertNotEqual(key, cache.recipe(task, {"smoke": ["/bin/true"], "exclude": ["vendor/*"]}, False))
+        repository = {"source_roots": ["/app"]}
+        affected = {**repository, "affected_files": ["/app/repair.php"]}
+        self.assertNotEqual(cache.recipe(task, repository, False), cache.recipe(task, affected, False))
+        self.assertNotEqual(cache.recipe(task, affected, False),
+                            cache.recipe(task, {**affected, "affected_files": ["/app/other.php"]}, False))
         task.grading_fingerprint = "two"
         self.assertNotEqual(key, cache.recipe(task, {"smoke": ["/bin/true"]}, False))
 

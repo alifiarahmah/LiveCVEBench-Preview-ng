@@ -83,6 +83,26 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(runner.checkpoint_complete(record, [self.model], False))
         self.assertFalse(runner.checkpoint_complete(record, [self.model], True))
 
+    def test_affected_no_edit_completes_with_baseline_only(self):
+        with patch.object(runner, "transform_task", return_value={
+            "scope": "affected-files", "status": "unchanged", "reason": "No applicable source change",
+        }), patch.object(runner, "benchmark", return_value=runner.BenchRun({self.task.name: "passed"})) as trial:
+            self.assertEqual(runner.execute(None, [self.task], {}, self.run, "", models=[self.model]), 0)
+            trial.assert_called_once()
+        with layout.results_csv(self.run).open(newline="") as report:
+            row, = csv.DictReader(report)
+        self.assertEqual(row["baseline"], "passed")
+        self.assertEqual(row["natgen"], "not_run")
+        self.assertEqual(row["comparison"], "skipped")
+        self.assertEqual(row["natgen_status"], "unchanged")
+
+    def test_affected_configuration_error_is_retryable(self):
+        with patch.object(runner, "transform_task", return_value={
+            "scope": "affected-files", "status": "configuration-needed", "reason": "Missing affected file",
+        }), patch.object(runner, "benchmark", return_value=runner.BenchRun({self.task.name: "passed"})):
+            self.assertEqual(runner.execute(None, [self.task], {}, self.run, "", models=[self.model]), 1)
+        self.assertFalse(layout.checkpoint(self.run, self.task.name).exists())
+
     def test_interrupt_reports_active_trial_and_keeps_pending_trials_distinct(self):
         cases = (("baseline", "Baseline", None), ("baseline", "Baseline", -SIGINT), ("natgen", "NatGen", 130))
         for stage, label, returncode in cases:
@@ -96,7 +116,7 @@ class RunnerTests(unittest.TestCase):
                         runner.subprocess, "run", return_value=CompletedProcess(["tb"], returncode),
                         side_effect=KeyboardInterrupt if returncode is None else None,
                     ) as subprocess_run:
-                        args = ["--dataset", str(task.path), "--run-dir", str(run)]
+                        args = ["--dataset", str(task.path), "--run-dir", str(run), "--repository-source"]
                         if stage == "natgen":
                             args.append("--skip-baseline")
                         self.assertEqual(cli.main(args), 130)

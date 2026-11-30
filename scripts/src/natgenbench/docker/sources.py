@@ -20,6 +20,9 @@ BUILD_MARKERS = {
     "vite.config.js", "vite.config.ts", "tsconfig.json",
 }
 REPOSITORY_TEST_DIRS = {"test", "tests"}
+UNAVAILABLE_TARGET_REASONS = {
+    "missing_affected_file", "missing_source_root", "profile_exclusion", "default_exclusion", "unsupported_file_kind",
+}
 
 
 @dataclass
@@ -58,6 +61,10 @@ def source_tree(docker, container, root, destination, profile, coverage):
     metadata = {}
     has_build_markers = False
     root = PurePosixPath(root)
+    targets = None
+    if "affected_files" in profile:
+        targets = {path for path in map(PurePosixPath, profile["affected_files"]) if root in path.parents}
+    missing_targets = set(targets or ())
     include_dirs = {
         path for path in map(PurePosixPath, profile.get("include_dirs", []))
         if root in path.parents
@@ -68,7 +75,11 @@ def source_tree(docker, container, root, destination, profile, coverage):
         excluded_dirs = (excluded_dirs - REPOSITORY_TEST_DIRS) | ALWAYS_EXCLUDE_DIRS
     with tempfile.TemporaryFile() as raw:
         if docker("cp", f"{container}:{root}/.", "-", stdout_file=raw, allow_missing=True) is None:
-            return None
+            if targets is None:
+                return None
+            for path in sorted(targets):
+                report_file(coverage, path, "skipped", reason="missing_source_root")
+            return SourceTree(root, destination, metadata, has_build_markers)
         raw.seek(0)
         with tarfile.open(fileobj=raw, mode="r|*") as archive:
             for member in archive:
@@ -82,7 +93,15 @@ def source_tree(docker, container, root, destination, profile, coverage):
                     if member.isdir():
                         missing_includes.discard(image_path)
                     missing_includes.difference_update(image_path.parents)
-                if member.isdir():
+                targeted = targets is None or image_path in targets
+                if targets is not None and targeted:
+                    if image_path not in missing_targets:
+                        raise ConfigurationNeeded(f"Source archive contains duplicate affected file: {image_path}")
+                    missing_targets.remove(image_path)
+                if member.isdir() and (targets is None or not targeted):
+                    continue
+                build_marker = path.name in BUILD_MARKERS or path.suffix in {".ts", ".tsx"}
+                if not targeted and not build_marker:
                     continue
                 reason = source_exclusion(
                     path, root, include_dirs, excluded_dirs, profile.get("exclude", []),
@@ -90,10 +109,13 @@ def source_tree(docker, container, root, destination, profile, coverage):
                 if reason is None and not member.isfile():
                     reason = "unsupported_file_kind"
                 if reason is not None:
-                    report_file(coverage, image_path, "skipped", reason=reason)
+                    if targeted:
+                        report_file(coverage, image_path, "skipped", reason=reason)
                     continue
-                if path.name in BUILD_MARKERS or path.suffix in {".ts", ".tsx"}:
+                if build_marker:
                     has_build_markers = True
+                if not targeted:
+                    continue
                 if not detect_language(path):
                     report_file(coverage, image_path, "skipped", reason="unsupported_extension")
                     continue
@@ -111,6 +133,8 @@ def source_tree(docker, container, root, destination, profile, coverage):
     if missing_includes:
         paths = ", ".join(map(str, sorted(missing_includes)))
         raise ConfigurationNeeded(f"include_dirs not found in the image: {paths}")
+    for path in sorted(missing_targets):
+        report_file(coverage, path, "skipped", reason="missing_affected_file")
     return SourceTree(root, destination, metadata, has_build_markers)
 
 

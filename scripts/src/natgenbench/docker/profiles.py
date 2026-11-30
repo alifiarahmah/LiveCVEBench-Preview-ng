@@ -13,7 +13,7 @@ COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-c
 ALWAYS_EXCLUDE_DIRS = {".git", ".hg", ".svn", "__pycache__", ".venv", "venv"}
 PROFILE_KEYS = {
     "service", "image", "source_roots", "include_dirs", "exclude", "rebuild", "rebuild_workdir",
-    "smoke",
+    "smoke", "affected_files",
 }
 IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9./:@_-]*")
 
@@ -45,11 +45,11 @@ def profile_for(profiles, name, repository_source=False, *, discover_roots=False
             raise ConfigurationNeeded(f"{key} must be a nonempty string")
     if "image" in profile and not IMAGE_REFERENCE.fullmatch(profile["image"]):
         raise ConfigurationNeeded("image must be a Docker image reference")
-    for key in ("source_roots", "include_dirs", "exclude", "rebuild", "smoke"):
+    for key in ("source_roots", "include_dirs", "exclude", "rebuild", "smoke", "affected_files"):
         if key in profile and (
             not isinstance(profile[key], list)
             or not all(isinstance(word, str) and word for word in profile[key])
-            or (key in {"source_roots", "smoke"} and not profile[key])
+            or (key in {"source_roots", "smoke", "affected_files"} and not profile[key])
         ):
             raise ConfigurationNeeded(f"{key} must be a list of nonempty strings")
     profile = profile.copy()
@@ -66,6 +66,21 @@ def profile_for(profiles, name, repository_source=False, *, discover_roots=False
         ):
             raise ConfigurationNeeded("source_roots cannot select metadata or environment directories")
         profile["source_roots"] = roots
+    if "affected_files" in profile:
+        if "source_roots" not in profile:
+            raise ConfigurationNeeded("Set source_roots when using affected_files")
+        roots = [PurePosixPath(root) for root in profile["source_roots"]]
+        affected = []
+        for value in profile["affected_files"]:
+            path = PurePosixPath(container_path(value, "affected_files"))
+            if str(path) != value or any(char in value for char in "*?[]"):
+                raise ConfigurationNeeded(f"affected_files requires exact, normalized paths: {value}")
+            if not any(root in path.parents for root in roots):
+                raise ConfigurationNeeded(f"affected_files must be under a source root: {path}")
+            affected.append(str(path))
+        if len(affected) != len(set(affected)):
+            raise ConfigurationNeeded("affected_files must not contain duplicate paths")
+        profile["affected_files"] = sorted(affected)
     if "include_dirs" in profile:
         if not repository_source:
             raise ConfigurationNeeded("include_dirs requires --repository-source")

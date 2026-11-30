@@ -43,8 +43,9 @@ def implementation_digest():
 
 
 def recipe(task, profile, fixture):
+    scope = "affected-files" if "affected_files" in profile else "repository"
     return digest([implementation_digest(), task.name, task.grading_fingerprint, profile,
-                   TRANSFORM_NAMES, 0, fixture])
+                   scope, TRANSFORM_NAMES, 0, fixture])
 
 
 def baseline_identity(task, log):
