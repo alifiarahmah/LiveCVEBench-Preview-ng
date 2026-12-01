@@ -15,9 +15,11 @@ uv pip install --python .venv/bin/python PyYAML
 python scripts/natgen_bench.py docker --discover-only
 ```
 
-Discovery lists the baseline Dockerfile or image for each task. It reads the
-task configuration without pulling images or starting containers. Without
-`--dataset`, the runner uses `tasks/LiveCVEBench-verified`.
+Discovery reads task profiles without pulling images or starting containers.
+Without `--dataset`, the runner uses `tasks/LiveCVEBench-verified`. CVE tasks
+use exact, reviewed paths from `affected_files`, and the verified suite loads
+the bundled profiles. Supply additional profiles with `--profiles`. Tasks
+without a reviewed file list report `configuration-needed`.
 
 Select a task and extract its changes for review.
 
@@ -33,10 +35,10 @@ can still change behavior.
 
 ## Scan the application repository
 
-Use `--repository-source` to attempt all four transformations on supported
-source files throughout the application repository, including application
-tests. Set `source_roots` to the repository directory inside the image. Paths
-such as `/app` come from the image filesystem.
+For non-CVE tasks, use `--repository-source` to attempt all four transformations
+throughout the application repository, including application tests. Set
+`source_roots` to the repository directory inside the image. Paths such as
+`/app` come from the image filesystem.
 
 ```yaml
 my-python-task:

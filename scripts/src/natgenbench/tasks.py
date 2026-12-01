@@ -90,15 +90,20 @@ def discover_tasks(dataset, selected, include, exclude, *, first_ten_verified):
     return paths
 
 
-def select_tasks(dataset, selected=(), include=(), exclude=(), *, checks=None, first_ten_verified=False):
-    dataset = dataset.resolve()
-    paths = discover_tasks(dataset, selected, include, exclude, first_ten_verified=first_ten_verified)
+def task_catalog(dataset, checks=None):
     suite = VERIFIED_SUITE.resolve()
     catalog = {}
     if (dataset == suite or dataset.parent == suite) and (checks is None or VERIFIED_CHECKS.exists()):
         catalog = load_catalog(VERIFIED_CHECKS)
     if checks is not None:
         catalog.update(load_catalog(checks))
+    return catalog
+
+
+def select_tasks(dataset, selected=(), include=(), exclude=(), *, checks=None, first_ten_verified=False):
+    dataset = dataset.resolve()
+    paths = discover_tasks(dataset, selected, include, exclude, first_ten_verified=first_ten_verified)
+    catalog = task_catalog(dataset, checks)
     tasks = []
     for path in paths:
         task = Task(path, catalog=catalog.get(path.name))

@@ -9,11 +9,12 @@ import tempfile
 
 import yaml
 
+from ..tasks import task_catalog
 from ..utils.fs import load_mapping, write_json_atomic
 from ..utils.process import CommandFailed, ConfigurationNeeded
 from ..transform import TRANSFORM_NAMES
 from .process import process_task
-from .profiles import COMPOSE_FILES, describe_task, profile_for
+from .profiles import AFFECTED_FILES_REQUIRED, COMPOSE_FILES, CVE_TASK_ID, describe_task, profile_for
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -26,7 +27,7 @@ def main(argv=None):
     parser.add_argument("--profiles", type=Path, help="YAML file keyed by task directory name")
     parser.add_argument(
         "--repository-source", action="store_true",
-        help="Scan configured source_roots, include application tests, and report per-file coverage",
+        help="Scan configured source_roots for non-CVE tasks and report per-file coverage",
     )
     parser.add_argument("--output", type=Path, default=ROOT / "runs/natgen")
     modes = parser.add_mutually_exclusive_group()
@@ -55,9 +56,12 @@ def main(argv=None):
         tasks = [task for task in tasks if task.name == args.task]
     if not tasks:
         parser.error("No matching Docker tasks")
+    if args.repository_source and any(CVE_TASK_ID.fullmatch(task.name) for task in tasks):
+        parser.error("CVE tasks require reviewed affected_files. Remove --repository-source.")
     try:
+        catalog = task_catalog(dataset)
         profiles = load_mapping(args.profiles) if args.profiles else {}
-    except (ConfigurationNeeded, OSError, yaml.YAMLError) as error:
+    except (ConfigurationNeeded, OSError, ValueError, yaml.YAMLError) as error:
         parser.error(str(error))
     run = None
     if not args.discover_only:
@@ -69,12 +73,25 @@ def main(argv=None):
     for task in tasks:
         directory = run / task.name if run is not None else None
         result = {"task": task.name, "seed": args.seed, "transformations": args.transform}
+        cve_task = CVE_TASK_ID.fullmatch(task.name) is not None
+        if cve_task:
+            result.update(scope="affected-files", affected_files=[])
+        else:
+            result["scope"] = "repository"
         if directory is not None:
             directory.mkdir()
         try:
-            profile = profile_for(profiles, task.name, args.repository_source)
+            overrides = profiles.get(task.name, {})
+            if not isinstance(overrides, dict):
+                raise ConfigurationNeeded(f"Invalid profile for {task.name}")
+            profile = profile_for({task.name: {**catalog.get(task.name, {}), **overrides}},
+                                  task.name, args.repository_source)
             if args.repository_source:
                 profile.pop("affected_files", None)
+            elif "affected_files" in profile:
+                result.update(scope="affected-files", affected_files=profile["affected_files"])
+            elif cve_task:
+                raise ConfigurationNeeded(AFFECTED_FILES_REQUIRED)
             plan = describe_task(task, profile)
             # Build argument values may contain credentials. Keep only names in reports.
             result["plan"] = {**plan, **({"args": sorted(plan["args"])} if "args" in plan else {})}
