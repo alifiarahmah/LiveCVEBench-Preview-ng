@@ -15,7 +15,7 @@ from .utils.process import ConfigurationNeeded
 from . import layout, timing
 from .config import (
     COMPARISONS, COMPLETED, DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, MODELS,
-    OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, trial_run_id,
+    OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, model_id, trial_run_id,
 )
 from .docker import cache
 from .docker.compose import prepare_task
@@ -46,7 +46,7 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
     command = [
         str(tb), "run", "--dataset-path", str(dataset),
         "--agent", "opencode",
-        "--model", MODELS[model], "--agent-kwarg", f"version={OPENCODE_VERSION}",
+        "--model", model_id(model), "--agent-kwarg", f"version={OPENCODE_VERSION}",
         "--n-concurrent", "1", "--n-attempts", "1", "--output-path", str(output_dir),
         "--global-agent-timeout-sec", str(agent_timeout_sec), "--global-test-timeout-sec", str(test_timeout_sec),
         # The driver owns image cleanup. Terminal-Bench still stops the trial containers.
@@ -158,7 +158,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
         directory.mkdir(parents=True)
         manifest = directory / "manifest.json"
         task.transform = transform_task(task, profiles, directory, reserve_image, fixture=fixture, cache_root=cache_root)
-        preparation = {"started_at": preparation_started, "models": [MODELS[model] for model in transformed]}
+        preparation = {"started_at": preparation_started, "models": [model_id(model) for model in transformed]}
         task.transform["preparation_timing"] = preparation
         transform_reason = task.transform.get("reason", "")
         if task.transform["status"] in COMPARISONS and not docker_down(transform_reason):
@@ -212,7 +212,7 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
     baseline = {model: BenchRun() for model in models}
     transformed = {model: BenchRun() for model in models}
     natgen_only = skip_baseline and reuse_baseline is None
-    model_names = [MODELS[model] for model in models]
+    model_names = [model_id(model) for model in models]
     timings = {}
     for task in tasks:
         pending = (timing.SKIPPED if natgen_only else None, None, None)
@@ -237,7 +237,7 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
                 for name in sorted(names):
                     path = layout.trial_results(reuse_baseline, name, "baseline", model, prefix)
                     merged.update(timing.reused_baseline_times(path))
-                reused_times[MODELS[model]] = merged
+                reused_times[model_id(model)] = merged
         for name, saved in checkpoints.items():
             if saved is not None:
                 transform = saved.get("transform", {})

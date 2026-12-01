@@ -1,6 +1,8 @@
-"""Shared constants for the NatGen benchmark driver."""
+"""Shared configuration for the NatGen benchmark driver."""
 
+from hashlib import sha256
 from pathlib import Path
+import re
 
 import yaml
 
@@ -17,6 +19,10 @@ MODELS = {
     "gpt-6.1-sol": "openrouter/openai/gpt-6.1-sol",
     "deepseek-v4.1-flash": "openrouter/deepseek/deepseek-v4.1-flash",
 }
+OPENROUTER_MODEL = re.compile(
+    r"[A-Za-z0-9_@~][A-Za-z0-9_.@~-]*/[A-Za-z0-9_@~][A-Za-z0-9_.@~-]*"
+    r"(?::[A-Za-z0-9][A-Za-z0-9_.-]*)?"
+)
 RUNTIME_FIELDS = {
     "command", "entrypoint", "environment", "env_file", "user", "working_dir", "healthcheck", "init",
     "depends_on", "networks", "expose", "ports", "restart", "hostname", "domainname", "links",
@@ -36,9 +42,30 @@ COMPARISONS = {"validated": "validated", "built-unverified": "unverified"}
 TASK_ERRORS = (ConfigurationNeeded, CommandFailed, OSError, ValueError, yaml.YAMLError)
 
 
+def model_id(model):
+    if model in MODELS:
+        return MODELS[model]
+    name = model
+    if model.startswith("openrouter/") and model.count("/") == 2:
+        name = model.removeprefix("openrouter/")
+    if not OPENROUTER_MODEL.fullmatch(name):
+        raise ValueError(f"Invalid model {model!r}. Use a built-in alias, owner/model, or openrouter/owner/model.")
+    return f"openrouter/{name}"
+
+
+def model_key(model):
+    name = model_id(model)
+    return next((alias for alias, model_name in MODELS.items() if model_name == name), name)
+
+
 def model_short(model):
     """Return the directory-safe name of a model key or OpenRouter model ID."""
-    return model.rsplit("/", 1)[-1]
+    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model):
+        return model
+    key = model_key(model)
+    if key in MODELS:
+        return key
+    return f"model-{sha256(key.encode()).hexdigest()[:16]}"
 
 
 def trial_run_id(model, docker_prefix=""):

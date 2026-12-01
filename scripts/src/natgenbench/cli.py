@@ -10,7 +10,7 @@ from .utils.fs import load_mapping
 from .utils.process import ConfigurationNeeded
 from .config import (
     DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, FIXTURE, FUNCTIONAL_GRADING_NOTE,
-    MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS,
+    MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS, model_id, model_key,
 )
 from .report.results import selection_summary
 from .runner import benchmark_environment, execute
@@ -38,8 +38,9 @@ def bench(argv=None):
     parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings for the reviewed dataset")
     parser.add_argument("--repository-source", action="store_true",
                         help="Transform the full application source tree instead of affected files")
-    parser.add_argument("--model", action="append", choices=list(MODELS), default=[],
-                        help="Model to evaluate; repeat to select multiple (default: all)")
+    parser.add_argument("--model", action="append", default=[], metavar="MODEL",
+                        help="OpenRouter owner/model, openrouter/owner/model, or built-in alias. "
+                             f"Repeat to select multiple (default: {', '.join(MODELS)})")
     parser.add_argument("--no-variant-cache", action="store_true", help="Bypass validated-image cache reads and writes")
     parser.add_argument("--skip-baseline", action="store_true",
                         help="Build NatGen images and run only the NatGen benchmark")
@@ -61,6 +62,10 @@ def bench(argv=None):
     parser.add_argument("--docker-prefix",
                         help="Prefix for Docker image repositories and Terminal-Bench run IDs so images and containers identify this run (default: none)")
     args = parser.parse_args(argv)
+    try:
+        models = list(dict.fromkeys(model_key(model) for model in args.model)) or list(MODELS)
+    except ValueError as error:
+        parser.error(str(error))
     if args.global_agent_timeout_sec <= 0 or args.global_test_timeout_sec <= 0:
         parser.error("Agent and test timeouts must be positive")
     docker_prefix = args.docker_prefix or ""
@@ -77,7 +82,6 @@ def bench(argv=None):
     else:
         dataset = args.dataset.resolve()
     profile_file = FIXTURE / "profiles.yaml" if args.fixture else args.profiles
-    models = args.model or list(MODELS)
     try:
         profiles = load_mapping(profile_file) if profile_file else {}
         tasks = select_tasks(
@@ -115,7 +119,7 @@ def bench(argv=None):
             status = f"{NEEDS_REVIEW} ({task.review_error})" if task.review_error else "runnable"
             print(f"  {task.name}: {status}")
         print(f"Agent: OpenCode {OPENCODE_VERSION}")
-        print(f"Models: {', '.join(MODELS[model] for model in models)}")
+        print(f"Models: {', '.join(model_id(model) for model in models)}")
         if any(task.review is not None for task in runnable):
             print(FUNCTIONAL_GRADING_NOTE)
         stages = 1 if (args.skip_baseline or args.reuse_baseline) else 2

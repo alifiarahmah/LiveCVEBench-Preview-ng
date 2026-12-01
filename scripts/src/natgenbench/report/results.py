@@ -4,7 +4,7 @@ import csv
 import json
 
 from .. import layout
-from ..config import COMPARISONS, COMPLETED, FUNCTIONAL_GRADING_NOTE, MODELS
+from ..config import COMPARISONS, COMPLETED, FUNCTIONAL_GRADING_NOTE, MODELS, model_id, model_key
 from ..tasks import NEEDS_REVIEW
 
 
@@ -115,12 +115,12 @@ def write_natgen_only_report(run, tasks, transformed, models=MODELS, *, interrup
                 reasons.append(f"NatGen {trial_reason(result, transformed[model].error)}")
             reason = " ".join(" / ".join(reasons).split()).replace("|", r"\|")
             rows.append({
-                "task": task.name, "model": MODELS[model], "natgen": result,
+                "task": task.name, "model": model_id(model), "natgen": result,
                 "natgen_status": preparation_status(task), "variant_cache": task.transform.get("variant_cache", ""),
                 "natgen_image_id": task.transform.get("image_id", ""),
                 "reason": reason, "natgen_results": transformed[model].path or "",
             })
-            lines.append(f"| {task.name} | {model.rsplit('/', 1)[-1]} | {result} | {reason} |")
+            lines.append(f"| {task.name} | {model} | {result} | {reason} |")
     lines.extend(["", "## Artifacts", "", "- [Per-task results](results.csv)", "- [Per-task timings](time.csv)"])
     for model, result in transformed.items():
         if result.path:
@@ -173,7 +173,7 @@ def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=
                 if grade not in COMPLETED and (grade != "not_run" or not reasons):
                     reasons.append(f"{stage} {trial_reason(grade, result.error)}")
             row = {
-                "task": task.name, "model": MODELS[model], "baseline": original, "natgen": derived,
+                "task": task.name, "model": model_id(model), "baseline": original, "natgen": derived,
                 "matched": comparison in {"validated", "unverified"}, "comparison": comparison,
                 "baseline_image_id": task.baseline_id, "natgen_image_id": task.transform.get("image_id", ""),
                 "natgen_status": status, "variant_cache": task.transform.get("variant_cache", ""), "reason": " / ".join(reasons),
@@ -200,7 +200,7 @@ def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=
         "| --- | --- | --- | --- | --- | --- |",
     ])
     for row in rows:
-        model = row["model"].rsplit("/", 1)[-1]
+        model = model_key(row["model"])
         reason = " ".join(row["reason"].split()).replace("|", r"\|")
         lines.append(f"| {row['task']} | {model} | {row['baseline']} | {row['natgen']} | {row['comparison']} | {reason} |")
     lines.extend(["", "## Artifacts", "", "- [Per-task results](results.csv)", "- [Per-task timings](time.csv)"])

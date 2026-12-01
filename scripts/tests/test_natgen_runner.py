@@ -103,6 +103,40 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(runner.execute(None, [self.task], {}, self.run, "", models=[self.model]), 1)
         self.assertFalse(layout.checkpoint(self.run, self.task.name).exists())
 
+    def test_custom_models_have_distinct_trials_and_timings(self):
+        models = ["openrouter/example/shared:free", "openrouter/another/shared:free"]
+
+        def complete_trial(command, **kwargs):
+            model = command[command.index("--model") + 1]
+            output = Path(command[command.index("--output-path") + 1])
+            directory = output / command[command.index("--run-id") + 1]
+            directory.mkdir()
+            runner.write_json_atomic(directory / "results.json", {"results": [{
+                "task_id": self.task.name, "is_resolved": True, "parser_results": {"test": "passed"},
+            }]})
+            runner.write_json_atomic(directory / "run_metadata.json", {
+                "start_time": "2026-01-01T00:00:00+00:00",
+                "end_time": f"2026-01-01T00:00:0{models.index(model) + 1}+00:00",
+            })
+            return CompletedProcess(command, 0)
+
+        args = ["--dataset", str(self.task.path), "--run-dir", str(self.run), "--repository-source",
+                "--docker-prefix", "test", "--model", models[0].removeprefix("openrouter/"),
+                "--model", models[0], "--model", models[1]]
+        with patch.object(cli, "select_tasks", return_value=[self.task]), patch.object(
+            cli, "benchmark_environment", return_value=(Path("tb"), "")
+        ), patch.object(runner.subprocess, "run", side_effect=complete_trial) as subprocess_run:
+            self.assertEqual(cli.main(args), 0)
+        self.assertEqual(subprocess_run.call_count, 4)
+        with layout.results_csv(self.run).open(newline="") as report:
+            rows = list(csv.DictReader(report))
+        self.assertEqual([row["model"] for row in rows], models)
+        self.assertTrue(all(row["matched"] == "True" for row in rows))
+        with layout.time_csv(self.run).open(newline="") as report:
+            timings = {row["model"]: row for row in csv.DictReader(report) if row["task"] == self.task.name}
+        self.assertEqual([timings[model]["baseline_tb"] for model in models], ["0:00:01", "0:00:02"])
+        self.assertEqual([timings[model]["natgen_tb"] for model in models], ["0:00:01", "0:00:02"])
+
     def test_interrupt_reports_active_trial_and_keeps_pending_trials_distinct(self):
         cases = (("baseline", "Baseline", None), ("baseline", "Baseline", -SIGINT), ("natgen", "NatGen", 130))
         for stage, label, returncode in cases:

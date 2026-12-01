@@ -101,9 +101,14 @@ Select a whole suite or supply one or more task IDs. The dry run lists each
 selected task, its review status, and the trial count. Remove `--dry-run` to
 start the eligible comparisons.
 
+Pass an OpenRouter `owner/model` ID to `--model`. The CLI adds the
+`openrouter/` prefix for OpenCode. You can also pass a prefixed ID or use the
+built-in aliases `gpt-6.1-sol` and `deepseek-v4.1-flash`. Repeat `--model` to
+select multiple models or omit it to run both defaults.
+
 ```bash
 .venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified \
-  --model deepseek-v4.1-flash --dry-run
+  --model deepseek/deepseek-v4.1-flash --dry-run
 
 .venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified \
   --task cve-2025-10116 --task cve-2025-11291 --model deepseek-v4.1-flash

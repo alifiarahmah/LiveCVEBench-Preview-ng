@@ -47,7 +47,7 @@ def tb_times(run, stage, model, task, docker_prefix=""):
     path = run / "tasks" / task / stage / trial_run_id(model, docker_prefix) / "run_metadata.json"
     if not path.is_file():
         legacy = run / "terminal-bench"
-        suffix = f"-{stage}-{model.rsplit('/', 1)[-1]}-{task}"
+        suffix = f"-{stage}-{trial_run_id(model)}-{task}"
         matches = list(legacy.glob(f"*{suffix}/run_metadata.json"))
         if len(matches) != 1:
             return None, None
