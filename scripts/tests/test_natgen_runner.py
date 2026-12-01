@@ -103,6 +103,21 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(runner.execute(None, [self.task], {}, self.run, "", models=[self.model]), 1)
         self.assertFalse(layout.checkpoint(self.run, self.task.name).exists())
 
+    def test_cve_selection_requires_reviewed_affected_files(self):
+        reviewed = Task(self.run / "cve-2025-1234", catalog={
+            "source_roots": ["/app"], "affected_files": ["/app/repair.php"],
+        })
+        pending = Task(self.run / "cve-2025-5678")
+        args = ["--dataset", str(self.run), "--dry-run"]
+        with patch.object(cli, "select_tasks", return_value=[reviewed, pending]), redirect_stdout(StringIO()) as out:
+            self.assertEqual(cli.main(args), 0)
+            self.assertIn("Selected: 2. Runnable: 1. Needs review: 1.", out.getvalue())
+            self.assertIn("cve-2025-5678: needs-review", out.getvalue())
+            with self.assertRaises(SystemExit) as error:
+                cli.main([*args, "--repository-source"])
+            self.assertEqual(error.exception.code, 2)
+        self.assertIn("CVE tasks require reviewed affected_files", self.stderr.getvalue())
+
     def test_custom_models_have_distinct_trials_and_timings(self):
         models = ["openrouter/example/shared:free", "openrouter/another/shared:free"]
 

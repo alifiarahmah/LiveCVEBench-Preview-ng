@@ -15,7 +15,7 @@ from .config import (
 from .report.results import selection_summary
 from .runner import benchmark_environment, execute
 from .docker.cache import CACHE_ROOT
-from .docker.profiles import profile_for
+from .docker.profiles import AFFECTED_FILES_REQUIRED, CVE_TASK_ID, profile_for
 from .tasks import NEEDS_REVIEW, VERIFIED_SUITE, select_tasks
 
 
@@ -37,7 +37,7 @@ def bench(argv=None):
     parser.add_argument("--checks", type=Path, help="YAML catalog of reviewed NatGen profiles extending the built-in one")
     parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings per task, overriding catalog defaults")
     parser.add_argument("--repository-source", action="store_true",
-                        help="Transform the full application source tree instead of affected files")
+                        help="Transform the full application source tree for non-CVE tasks")
     parser.add_argument("--model", action="append", default=[], metavar="MODEL",
                         help="OpenRouter owner/model, openrouter/owner/model, or built-in alias. "
                              f"Repeat to select multiple (default: {', '.join(MODELS)})")
@@ -90,10 +90,13 @@ def bench(argv=None):
         )
     except TASK_ERRORS as error:
         parser.error(str(error))
-    runnable = [task for task in tasks if not task.review_error]
     repository_source = args.repository_source or args.fixture
+    if repository_source and any(CVE_TASK_ID.fullmatch(task.name) for task in tasks):
+        parser.error("CVE tasks require reviewed affected_files. Remove --repository-source.")
     missing_targets = []
-    for task in runnable:
+    for task in tasks:
+        if task.review_error:
+            continue
         overrides = profiles.get(task.name, {})
         if not isinstance(overrides, dict):
             parser.error(f"Invalid profile for {task.name}")
@@ -101,7 +104,10 @@ def bench(argv=None):
         if repository_source:
             profile.pop("affected_files", None)
         elif "affected_files" not in profile:
-            missing_targets.append(task.name)
+            if CVE_TASK_ID.fullmatch(task.name):
+                task.review_error = AFFECTED_FILES_REQUIRED
+            else:
+                missing_targets.append(task.name)
         try:
             profiles[task.name] = profile_for({task.name: profile}, task.name, repository_source=True,
                                               discover_roots=True)
@@ -109,6 +115,7 @@ def bench(argv=None):
             parser.error(f"{task.name}: {error}")
     if missing_targets:
         parser.error(f"Set affected_files in task profiles or use --repository-source: {', '.join(missing_targets)}")
+    runnable = [task for task in tasks if not task.review_error]
     if args.dry_run:
         print(f"Dataset: {dataset}")
         print(selection_summary(tasks))

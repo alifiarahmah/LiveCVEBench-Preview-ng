@@ -74,8 +74,9 @@ unknown ID; `--task-id` and `--exclude-task-id` are `fnmatch` globs. Passing
 either `--task` or `--task-id` narrows the set; exclusions always apply. Tasks
 with missing or irregular bundled grading inputs (no `tests/`, no
 `run-tests.sh`, symlinks) report `needs-review` and are skipped before any
-image is built. `--first-ten-verified` requires the verified suite and takes the
-first ten `cve-<year>-<id>` directories in lexicographic order.
+image is built. CVE tasks also require reviewed `affected_files` in their
+NatGen profile. `--first-ten-verified` requires the verified suite and takes
+the first ten `cve-<year>-<id>` directories in lexicographic order.
 
 Omit `--dry-run` to run the benchmark. Use `--model` to select a model:
 
@@ -168,14 +169,14 @@ runs/natgen-bench/<run>/
 .venv/bin/python -m compileall -q scripts/src scripts/natgen_bench.py
 .venv/bin/python scripts/natgen_bench.py help
 .venv/bin/python scripts/natgen_bench.py --first-ten-verified --dry-run
-.venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified --repository-source --dry-run
+.venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified --dry-run
 .venv/bin/python scripts/natgen_bench.py time runs/natgen-bench/RUN_ID
 ```
 
 `--first-ten-verified` reports `Selected: 10. Runnable: 10. Needs review: 0.`
-The full suite reports `Selected: 183. Runnable: 183. Needs review: 0.` with
-`--repository-source` (the reviewed catalog holds NatGen profiles for only the
-first ten tasks, so affected-files scope needs `--profiles` for the rest).
+The full suite reports `Selected: 183. Runnable: 10. Needs review: 173.` with
+the bundled catalog. Add reviewed `affected_files` and `source_roots` in
+`--profiles` for other CVEs. `--repository-source` applies to non-CVE tasks.
 Editing a task's `task.yaml`, `run-tests.sh`, or `tests/` changes its grading
 fingerprint; resume checkpoints recorded before the edit need a fresh
 `--run-dir`.

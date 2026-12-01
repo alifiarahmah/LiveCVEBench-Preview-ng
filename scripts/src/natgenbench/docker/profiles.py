@@ -16,6 +16,8 @@ PROFILE_KEYS = {
     "smoke", "affected_files",
 }
 IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9./:@_-]*")
+CVE_TASK_ID = re.compile(r"cve-\d{4}-\d+", re.IGNORECASE)
+AFFECTED_FILES_REQUIRED = "Set source_roots and reviewed affected_files in the task profile"
 
 
 def container_path(value, field):

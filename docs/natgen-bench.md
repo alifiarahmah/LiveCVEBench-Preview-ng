@@ -51,8 +51,8 @@ Copy the reviewed dataset to Moon if it is on your local machine.
 scp -r /path/to/reviewed-tasks Moon:LiveCVEBench-Preview/
 ssh Moon
 cd ~/LiveCVEBench-Preview
-.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks --repository-source --dry-run
-.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks --repository-source
+.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks --profiles profiles.yaml --dry-run
+.venv/bin/python scripts/natgen_bench.py --dataset-path reviewed-tasks --profiles profiles.yaml
 ```
 
 `--dataset` is an alias for `--dataset-path`. Pass a task directory containing
@@ -83,12 +83,11 @@ retry, the runner logs it to `docker.log` and stops. Resume the stopped run with
 grading inputs. Checkpoints created before input fingerprints were recorded
 require a fresh run directory.
 
-By default the benchmark tries all four transformations on the exact files in
-each task's `affected_files` profile. These are absolute image paths under
-`source_roots`. The bundled catalog supplies the paths for the first ten tasks.
-For other tasks, set both fields in `--profiles` or use `--repository-source`
-to scan the application source tree. Repository mode can discover roots from
-the image working directory and common application paths.
+For CVE tasks, the benchmark tries all four transformations on the exact paths
+in `affected_files`. These are absolute image paths under `source_roots`. The
+bundled catalog supplies reviewed paths for the first ten verified tasks. Add
+reviewed paths for other tasks with `--profiles` or `--checks`. Repository-wide
+transformation is available for non-CVE tasks.
 
 Use `rebuild` for compiled or bundled code. An optional `smoke` command should
 be a self-contained functional check that can run against each client image.
@@ -119,10 +118,10 @@ Every task is graded by its own bundled tests: the staged `run-tests.sh` runs
 the task's `tests/test_func.py` and `tests/test_vuln.py` (`cve-2025-55741`
 ships `tests/test_outputs.py` instead). Grades cover normal application
 behavior and whether the vulnerability is fixed. A task reports `needs-review`
-only when its bundled grading inputs are missing or irregular, such as no
-`tests/` directory, no `run-tests.sh`, or symlinked files.
+when its bundled grading inputs are missing or irregular, or when a CVE has
+no configured `affected_files`.
 
-The whole suite is runnable. The first-ten example:
+The first-ten example selects the ten configured tasks:
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py --first-ten-verified \
@@ -131,14 +130,13 @@ The whole suite is runnable. The first-ten example:
 # Maximum trials: 20 (baseline and NatGen)
 ```
 
-The full suite needs a NatGen scope for every task. The reviewed catalog
-covers the first ten; use `--repository-source` for the rest, or supply
-`--profiles` with `affected_files` for all of them:
+The full-suite selection skips CVEs awaiting file review. With the bundled
+catalog, the dry run reports:
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified \
-  --repository-source --model deepseek/deepseek-v4.1-flash --dry-run
-# Selected: 183. Runnable: 183. Needs review: 0.
+  --model deepseek/deepseek-v4.1-flash --dry-run
+# Selected: 183. Runnable: 10. Needs review: 173.
 ```
 
 `--docker-prefix PREFIX` names Docker image repositories and Terminal-Bench run

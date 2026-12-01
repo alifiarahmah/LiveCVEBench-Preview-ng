@@ -9,7 +9,7 @@ from ..transform import TRANSFORM_NAMES
 from . import cache
 from .fixture import validate_fixture_images
 from .process import measure, process_task
-from .profiles import profile_for
+from .profiles import AFFECTED_FILES_REQUIRED, CVE_TASK_ID, profile_for
 
 
 def build_variant(task, profile, directory, reserve_image, fixture, phases):
@@ -44,8 +44,13 @@ def transform_task(task, profiles, directory, reserve_image, *, fixture=False, c
     key = None
     identity = None
     scope = {"scope": "repository"}
+    cve_task = CVE_TASK_ID.fullmatch(task.name) is not None
+    if cve_task:
+        scope = {"scope": "affected-files", "affected_files": []}
     try:
         profile = profile_for(profiles, task.name, repository_source=True, discover_roots=True)
+        if cve_task and "affected_files" not in profile:
+            raise ConfigurationNeeded(AFFECTED_FILES_REQUIRED)
         if "affected_files" in profile:
             scope = {"scope": "affected-files", "affected_files": profile["affected_files"]}
         log = directory / "docker.log"

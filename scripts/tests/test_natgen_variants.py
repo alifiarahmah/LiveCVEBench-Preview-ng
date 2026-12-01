@@ -17,6 +17,8 @@ from natgenbench import timing
 from natgenbench.docker import cache
 from natgenbench.docker.process import process_task
 from natgenbench.docker.profiles import profile_for
+from natgenbench.docker.transform import transform_task
+from natgenbench.tasks import Task
 from natgenbench.transform.edits import project_tokens
 from natgenbench.transform.engine import transform_once
 from natgenbench.transform.parser import natgen, nodes, source_parser
@@ -84,6 +86,15 @@ class SourceTests(unittest.TestCase):
                         ["/app/repair.php", "/app/repair.php"]):
             with self.subTest(targets=targets), self.assertRaises(ConfigurationNeeded):
                 profile_for({"task": {"source_roots": ["/app"], "affected_files": targets}}, "task")
+
+    def test_cve_variant_without_affected_files_stops_before_docker(self):
+        task = Task(Path("cve-2025-1234"))
+        with patch.object(cache, "baseline_identity") as inspect:
+            result = transform_task(task, {}, Path("unused"), None)
+        inspect.assert_not_called()
+        self.assertEqual(result["status"], "configuration-needed")
+        self.assertEqual(result["scope"], "affected-files")
+        self.assertEqual(result["affected_files"], [])
 
     def test_php_comparison_and_local_binding(self):
         src = "<?php function f($arg) { $local = 4; /* café */ return $local < $arg; }"
