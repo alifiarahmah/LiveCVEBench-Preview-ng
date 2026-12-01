@@ -64,10 +64,10 @@ def main():
     args = parser.parse_args()
     tasks = bench_tasks.select_tasks(bench_tasks.VERIFIED_SUITE, first_ten_verified=True)
     for task in tasks:
-        if task.review_error or task.review is None:
-            parser.error(f"{task.name}: {task.review_error or 'missing functional review'}")
+        if task.review_error:
+            parser.error(f"{task.name}: {task.review_error}")
         original_image(task)
-        if '/opt/livecvebench-test-tools/bin/pytest' not in task.reviewed_inputs[Path("run-tests.sh")]:
+        if '/opt/livecvebench-test-tools/bin/pytest' not in (task.path / "run-tests.sh").read_text():
             parser.error(f"{task.name}: shared pytest missing from staged runner")
     print(f"{MODELS[args.model]}: {len(tasks)} paired tasks, {2 * len(tasks)} trials", flush=True)
     if args.dry_run:

@@ -6,8 +6,9 @@ Instructions for working in this repository. Scope: the whole tree.
 
 LiveCVEBench tasks packaged as Terminal-Bench datasets, plus a driver that
 compares an AI agent on a task's original image against a NatGen-transformed
-image of the same task. Grades come from reviewed functional checks, so they
-measure normal application behavior; patch effectiveness is out of scope.
+image of the same task. Grades come from each task's bundled tests, run by its
+own run-tests.sh (tests/test_func.py and tests/test_vuln.py), so they cover
+normal application behavior and whether the vulnerability is fixed.
 
 ## Layout
 
@@ -71,7 +72,8 @@ bench options apply, so every command in `README_EXPERIMENT.md` keeps working.
 Selection rules: `--task` matches an exact directory name and errors on an
 unknown ID; `--task-id` and `--exclude-task-id` are `fnmatch` globs. Passing
 either `--task` or `--task-id` narrows the set; exclusions always apply. Tasks
-without a reviewed check entry report `needs-review` and are skipped before any
+with missing or irregular bundled grading inputs (no `tests/`, no
+`run-tests.sh`, symlinks) report `needs-review` and are skipped before any
 image is built. `--first-ten-verified` requires the verified suite and takes the
 first ten `cve-<year>-<id>` directories in lexicographic order.
 
@@ -166,19 +168,20 @@ runs/natgen-bench/<run>/
 .venv/bin/python -m compileall -q scripts/src scripts/natgen_bench.py
 .venv/bin/python scripts/natgen_bench.py help
 .venv/bin/python scripts/natgen_bench.py --first-ten-verified --dry-run
-.venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified --dry-run
+.venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified --repository-source --dry-run
 .venv/bin/python scripts/natgen_bench.py time runs/natgen-bench/RUN_ID
 ```
 
 `--first-ten-verified` reports `Selected: 10. Runnable: 10. Needs review: 0.`
-The full suite reports `Selected: 183. Runnable: 10. Needs review: 173.` because
-`examples/natgen-bench/verified-checks.yaml` covers only the first ten tasks.
-Editing a task's `task.yaml`, `run-tests.sh`, `tests/test_func.py`, or
-`docker-compose.yaml` invalidates its entry, and the task then reports
-`needs-review (Reviewed inputs changed)`; recompute the digest with the snippet
-in `docs/natgen-bench.md`.
+The full suite reports `Selected: 183. Runnable: 183. Needs review: 0.` with
+`--repository-source` (the reviewed catalog holds NatGen profiles for only the
+first ten tasks, so affected-files scope needs `--profiles` for the rest).
+Editing a task's `task.yaml`, `run-tests.sh`, or `tests/` changes its grading
+fingerprint; resume checkpoints recorded before the edit need a fresh
+`--run-dir`.
 
 `--fixture` needs `examples/natgen-bench/profiles.yaml` and
 `examples/natgen-bench/tasks/`, which are not in this checkout. The verified
-suite runs against the bundled `examples/natgen-bench/verified-checks.yaml`,
-which covers the first ten tasks.
+suite loads reviewed NatGen profiles from
+`examples/natgen-bench/verified-checks.yaml` for the first ten tasks; that
+catalog no longer affects grading.

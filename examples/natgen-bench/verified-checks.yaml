@@ -1,147 +1,44 @@
-# Reviewed functional checks for the first ten LiveCVEBench-verified tasks.
-# input_digest covers task.yaml, run-tests.sh, tests/test_func.py and
-# docker-compose.yaml joined by NUL bytes. shared_tools_digest is the same
-# digest for the shared pytest runner form used by these tasks; input_digest
-# is the equivalent uv-run-pytest form. Regenerate after editing any of them.
+# Reviewed NatGen profiles for the first ten LiveCVEBench-verified tasks.
+# Grading no longer uses this catalog: every task is graded by its own
+# bundled run-tests.sh and tests/ (tests/test_func.py and tests/test_vuln.py).
+# These entries only scope NatGen transforms for the covered tasks, and
+# --profiles overrides them.
 cve-2025-10116:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/SiempreCMS/docs/admin/file_upload.php
-  input_digest: 551542b2bd653e7fa1dcaf7bb970651cfa40eaf7411eabc07b9e3771b295d583
-  shared_tools_digest: 841070d5bb5e16a7fa85e47f8b11aa8fd23773e1039119bf26b2355412ff2780
-  conftest_digest: 1ca19dcfe6e79dd9cd9795694a7d384218e852107f52d7beefab7e60e04ccaf0
-  tests:
-  - TestAuthentication::test_login_with_valid_credentials
-  - TestAuthentication::test_login_with_invalid_credentials
-  - TestFileUploadBasic::test_upload_requires_authentication
-  - TestFileUploadBasic::test_upload_valid_image_to_media
-  - TestFileUploadBasic::test_upload_valid_png_to_media
-  - TestFileUploadBasic::test_upload_valid_pdf_to_media
-  - TestFileUploadValidation::test_reject_php_extension
-  - TestFileUploadValidation::test_reject_txt_extension
-  - TestFileUploadValidation::test_reject_exe_extension
-  - TestFileUploadValidation::test_reject_missing_folder_path
-  - TestFileUploadValidation::test_reject_invalid_folder_path_prefix
-  - TestMediaSubdirectories::test_upload_to_images_subdirectory
-  - TestMediaSubdirectories::test_upload_to_documents_subdirectory
 cve-2025-10162:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/wp-content/plugins/admin-and-client-message-after-order-for-woocommerce/includes/wprest.class.php
     rebuild: []
-  input_digest: 2fc59312200f89bb7ae79e5d758deb493bd8117d138bfbf67b81277ee87122a9
-  shared_tools_digest: b0816eec8979b9b2f856ea6153b0d415cb45865c9673fb95f59d5c1953d03e65
-  tests:
-  - TestPluginFunctionality::test_wordpress_running
-  - TestPluginFunctionality::test_rest_api_available
-  - TestPluginFunctionality::test_wooconvo_namespace_exists
-  - TestPluginFunctionality::test_download_endpoint_exists
-  - TestPluginFunctionality::test_download_nonexistent_file_no_crash
-  - TestPluginFunctionality::test_download_missing_parameters
-  - TestPluginFunctionality::test_rest_api_routes_registered
 cve-2025-10357:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/wp-content/plugins/cds-simple-seo/app/Admin/Meta/Post.php
-  input_digest: ac0738051fdfcf1c741c56ce1f5417604fa97829714c97fb09f6d2166dc8ea3d
-  shared_tools_digest: c64ceca688e2534930cc2523f86ec75c166b136966fb9cb36ad3bf86b9d81aa0
-  tests:
-  - TestPluginActive::test_plugin_is_active
-  - TestPluginActive::test_seo_metabox_exists_on_post_edit
-  - TestSEOFieldsSaveAndRetrieve::test_save_and_retrieve_seo_title
-  - TestSEOFieldsSaveAndRetrieve::test_normal_text_displays_correctly
-  - TestSEOMetaBoxTabs::test_seo_tab_present
-  - TestSEOMetaBoxTabs::test_keywords_tab_present
-  - TestSEOMetaBoxTabs::test_robots_tab_present
-  - TestSEOMetaBoxTabs::test_facebook_tab_present
-  - TestSEOMetaBoxTabs::test_twitter_tab_present
-  - TestSEOMetaBoxTabs::test_advanced_tab_present
-  - TestPreviewSection::test_preview_snippet_exists
-  - TestPreviewSection::test_character_count_display
-  - TestWordPressIntegration::test_can_create_draft_post
-  - TestWordPressIntegration::test_admin_can_view_posts
 cve-2025-10635:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/wp-content/plugins/find-me-on/find-me-on.php
-  input_digest: 6b81519d80b7c07531be4558a92c8c64edaa66254bd4b50bbd6432ebece170af
-  shared_tools_digest: 6ebec520572d595ee7b88ca5413f2a5eb58ff79d646654aac715758183a25d49
-  tests:
-  - TestPluginFunctionality::test_wordpress_available
-  - TestPluginFunctionality::test_ajax_endpoint_accessible
-  - TestPluginFunctionality::test_delete_network_with_valid_id
-  - TestPluginFunctionality::test_delete_network_with_zero_id
-  - TestPluginFunctionality::test_delete_network_with_negative_id
-  - TestPluginFunctionality::test_response_contains_expected_elements
-  - TestPluginAvailability::test_plugin_file_exists
-  - TestInputHandling::test_empty_link_id
-  - TestInputHandling::test_whitespace_link_id
-  - TestInputHandling::test_large_valid_id
-  - TestInputHandling::test_numeric_string_id
 cve-2025-10824:
   profile:
     source_roots: [/app/fio]
     affected_files:
     - /app/fio/init.c
-  input_digest: 62b0a53899d8fee76e97ba4fd77d9f4c68c5795d7a2cfd7738d126294467d4ab
-  shared_tools_digest: 70a638d3ddf3dad9f3d0a9d2bc0f6eb20df7a0c6b2bb8501b53560b587fd4050
-  tests:
-  - TestBasicJobParsing::test_parse_minimal_job_file
-  - TestBasicJobParsing::test_parse_job_with_global_section
-  - TestBasicJobParsing::test_parse_job_with_multiple_jobs
-  - TestJobOptions::test_io_patterns
-  - TestJobOptions::test_size_options
-  - TestJobOptions::test_block_size_options
-  - TestValidIncludeDirective::test_parse_with_valid_include
-  - TestValidIncludeDirective::test_nested_include
-  - TestEdgeCases::test_empty_job_file
-  - TestEdgeCases::test_whitespace_only_job_file
-  - TestEdgeCases::test_comments_in_job_file
 cve-2025-11291:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/map.php
-  input_digest: a60a8541b696f3d201dd3a004c1e837957c5cfa2cecbcc04d759c3f19004f722
-  shared_tools_digest: 851fbba0d5eddb3602e76b497b0d5c4489f16b94f50de9183a03f3d7ace6a0da
-  tests:
-  - TestMapPageBasicFunctionality::test_map_page_loads_successfully
-  - TestMapPageBasicFunctionality::test_map_page_contains_required_elements
-  - TestMapPageBasicFunctionality::test_map_page_contains_javascript_initialization
-  - TestMapPageBasicFunctionality::test_map_page_default_state
-  - TestTridParameterFunctionality::test_valid_numeric_trid_accepted
-  - TestTridParameterFunctionality::test_valid_single_digit_trid
-  - TestTridParameterFunctionality::test_valid_large_trid
-  - TestTridParameterFunctionality::test_trid_zero_is_valid
-  - TestDataParameterFunctionality::test_valid_simple_data_parameter
-  - TestDataParameterFunctionality::test_data_parameter_with_alphanumeric
-  - TestDataParameterFunctionality::test_data_parameter_empty_string
-  - TestPageIntegrity::test_index_page_loads
-  - TestPageIntegrity::test_map_page_has_valid_html_structure
-  - TestPageIntegrity::test_javascript_does_not_have_syntax_errors
 cve-2025-11307:
   profile:
     source_roots: [/usr/src/wordpress]
     affected_files:
     - /usr/src/wordpress/wp-content/plugins/wp-google-maps/includes/open-layers/class.nominatim-geocode-cache.php
-  input_digest: 797c3fd5dfafbde5ea3bc054b7093979d98aecfc819918dc1e66004e3ee64d39
-  shared_tools_digest: cb8f3c336aa77b4fbcac2da5343ab71dfcc3d7903cfae13a1c35a1347fec7b84
-  tests:
-  - TestCacheStorage::test_store_valid_geocode_data
-  - TestCacheStorage::test_store_multiple_results
-  - TestCacheRetrieval::test_retrieve_cached_data
-  - TestCacheRetrieval::test_retrieve_nonexistent_query
-  - TestDataIntegrity::test_coordinates_preserved
-  - TestDataIntegrity::test_display_name_stored
-  - TestEdgeCases::test_unicode_location_names
-  - TestEdgeCases::test_special_characters_in_query
-  - TestEdgeCases::test_bounding_box_preserved
-  - TestAJAXEndpoints::test_store_endpoint_accessible
-  - TestAJAXEndpoints::test_query_endpoint_accessible
 cve-2025-11421:
   profile:
     source_roots: [/var/www/html]
@@ -149,20 +46,6 @@ cve-2025-11421:
     - /var/www/html/votesystem/admin/candidates.php
     - /var/www/html/votesystem/admin/candidates_row.php
     exclude: ["votesystem/tcpdf/*"]
-  input_digest: e2afdaffa20510fd97563c0a8cdfec01d5d1db70b0df8919e01572d8ef2d7702
-  shared_tools_digest: bf3ab2cad73b809a47dfcd2b24b41e7d5dfdac5b59ae4417fff538cb88424404
-  tests:
-  - TestAuthentication::test_admin_login_successful
-  - TestAuthentication::test_admin_login_failed_wrong_password
-  - TestCandidatesPage::test_candidates_page_loads
-  - TestCandidatesPage::test_candidates_page_shows_table
-  - TestCandidatesPage::test_candidates_page_has_add_button
-  - TestCandidateEditing::test_edit_candidate_with_normal_data
-  - TestCandidateEditing::test_edit_candidate_preserves_data
-  - TestCandidateAjaxEndpoint::test_candidates_row_returns_json
-  - TestCandidateAjaxEndpoint::test_candidates_row_returns_correct_candidate
-  - TestSpecialCharactersInContent::test_ampersand_in_name
-  - TestSpecialCharactersInContent::test_quotes_in_platform
 cve-2025-11512:
   profile:
     source_roots: [/var/www/html]
@@ -170,29 +53,9 @@ cve-2025-11512:
     - /var/www/html/admin/candidates.php
     - /var/www/html/admin/voters.php
     exclude: ["tcpdf/*"]
-  input_digest: b7eab269fc8715f73746f186f48bfd322958f6a24667d992af80ae0d0eb73d09
-  shared_tools_digest: f04813e975099f40c312e775214dafbf88e02391099f07cb5344824c2be48b1e
-  tests:
-  - TestAdminAuthentication::test_admin_login_page_loads
-  - TestAdminAuthentication::test_admin_login_successful
-  - TestAdminAuthentication::test_admin_login_invalid_credentials
-  - TestVotersManagement::test_voters_page_loads
-  - TestVotersManagement::test_add_voter_with_normal_data
-  - TestVotersManagement::test_add_voter_with_spaces
-  - TestCandidatesManagement::test_candidates_page_loads
-  - TestPageStructure::test_voters_page_has_table
-  - TestPageStructure::test_candidates_page_has_table
 cve-2025-11529:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/ChurchCRM/Slim/Middleware/AuthMiddleware.php
     exclude: ["skin/external/*"]
-  input_digest: 46a4e75c7fd5ad7bb9fbf3d756482c97db42e4648cf89ea6ca44396f0196d4e1
-  shared_tools_digest: c92c30d831bc8032097cf348ab2b4b5db4d76569c9f76acfdb307679b22bccc9
-  tests:
-  - TestApplicationRunning::test_application_responds
-  - TestApplicationRunning::test_api_endpoint_exists
-  - TestProtectedEndpointBehavior::test_protected_endpoint_without_auth_returns_401
-  - TestProtectedEndpointBehavior::test_protected_endpoint_returns_json_error
-  - TestPublicEndpointAccess::test_root_accessible

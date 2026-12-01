@@ -115,13 +115,14 @@ select multiple models or omit it to run both defaults.
 ```
 
 `--first-ten-verified` selects the first ten CVE IDs in lexicographic order.
-The built-in catalog is `examples/natgen-bench/verified-checks.yaml`. Tasks
-without reviewed checks are reported as `needs-review` before image preparation.
-Catalog grades measure normal application behavior. Patch effectiveness is
-outside the grading scope.
+Every task is graded by its own bundled tests: the staged `run-tests.sh` runs
+the task's `tests/test_func.py` and `tests/test_vuln.py` (`cve-2025-55741`
+ships `tests/test_outputs.py` instead). Grades cover normal application
+behavior and whether the vulnerability is fixed. A task reports `needs-review`
+only when its bundled grading inputs are missing or irregular, such as no
+`tests/` directory, no `run-tests.sh`, or symlinked files.
 
-The bundled catalog covers the first ten tasks. The remaining tasks in the
-suite report `needs-review` until they are added:
+The whole suite is runnable. The first-ten example:
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py --first-ten-verified \
@@ -130,45 +131,27 @@ suite report `needs-review` until they are added:
 # Maximum trials: 20 (baseline and NatGen)
 ```
 
+The full suite needs a NatGen scope for every task. The reviewed catalog
+covers the first ten; use `--repository-source` for the rest, or supply
+`--profiles` with `affected_files` for all of them:
+
+```bash
+.venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified \
+  --repository-source --model deepseek/deepseek-v4.1-flash --dry-run
+# Selected: 183. Runnable: 183. Needs review: 0.
+```
+
 `--docker-prefix PREFIX` names Docker image repositories and Terminal-Bench run
 IDs after the run's owner, so images and containers are identifiable on a shared
 server. Images become `PREFIX:<task>-<uuid>-<role>`; containers embed it as
 `cve-2025-10116-1-of-1-PREFIX_<model-short>`; omit it to keep the default naming.
 
-To add reviewed checks without changing Python, use `--checks PATH` to load
-a YAML mapping keyed by task ID. It extends the built-in catalog, and entries
-in the supplied file take precedence. Each entry has an `input_digest` and a
-`tests` list of reviewed pytest selectors such as `TestApplication::test_home`.
-Optional `instruction` and `profile` keys supply a repair prompt override and
-NatGen defaults. Fields from `--profiles` take precedence over those defaults.
-
-The digest is the SHA-256 of the UTF-8 text of `task.yaml`, `run-tests.sh`,
-`tests/test_func.py`, and `docker-compose.yaml`, in that order. Normalize line
-endings to LF and join the file contents with a NUL character. Review the
-repair prompt, test setup, Compose configuration, and selected functional
-tests before recording the digest. The staged runner preserves the setup
-before its `uv run pytest` invocation and runs the selected checks.
-
-If the functional tests use `tests/conftest.py`, review that file and set
-`conftest_digest` to the SHA-256 of its UTF-8 text with LF line endings. The
-benchmark verifies the digest before staging the file for both variants.
-
-Tasks that use the shared pytest tools record that digest as
-`shared_tools_digest` instead, and keep the equivalent `uv run pytest` form as
-`input_digest`. The staged runner then keeps the `"${pytest_command[@]}"`
-invocation. Recompute both after editing any of the four files:
-
-```bash
-.venv/bin/python - <<'PY'
-from hashlib import sha256
-from pathlib import Path
-
-task = Path("tasks/LiveCVEBench-verified/cve-2025-10116")
-files = ("task.yaml", "run-tests.sh", "tests/test_func.py", "docker-compose.yaml")
-contents = [(task / name).read_text(encoding="utf-8") for name in files]
-print(sha256("\0".join(contents).encode()).hexdigest())
-PY
-```
+To extend the reviewed NatGen profiles without changing Python, use
+`--checks PATH` to load a YAML mapping keyed by task ID. It extends the
+built-in catalog, and entries in the supplied file take precedence. Each
+entry holds a `profile` mapping with NatGen settings such as `source_roots`,
+`affected_files`, and `exclude`. Fields from `--profiles` take precedence
+over those defaults.
 
 ## Read the results
 
@@ -220,7 +203,7 @@ python3 scripts/natgen_bench.py time runs/natgen-bench/RUN_ID
 
 ### Preparation scope, timings, and reuse
 
-The first-ten checks catalog excludes bundled TCPDF sources from the two voting
+The first-ten catalog excludes bundled TCPDF sources from the two voting
 applications and bundled `skin/external/` assets from ChurchCRM. These are
 task-specific globs relative to each selected source root. Supply an `exclude`
 list in `--profiles` to override a task's list. The file-level decisions are in

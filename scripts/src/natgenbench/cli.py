@@ -9,7 +9,7 @@ import sys
 from .utils.fs import load_mapping
 from .utils.process import ConfigurationNeeded
 from .config import (
-    DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, FIXTURE, FUNCTIONAL_GRADING_NOTE,
+    DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, FIXTURE, GRADING_NOTE,
     MODELS, OPENCODE_VERSION, ROOT, TASK_ERRORS, model_id, model_key,
 )
 from .report.results import selection_summary
@@ -31,11 +31,11 @@ def bench(argv=None):
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--fixture", action="store_true", help="Run the included harmless inventory task")
     source.add_argument("--first-ten-verified", action="store_true",
-                        help="Run reviewed functional checks for the first ten LiveCVEBench-verified tasks")
+                        help="Run the first ten LiveCVEBench-verified tasks")
     source.add_argument("--dataset", "--dataset-path", dest="dataset", type=Path,
                         help="Terminal-Bench task directory or dataset containing task directories")
-    parser.add_argument("--checks", type=Path, help="YAML catalog of additional reviewed functional checks")
-    parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings for the reviewed dataset")
+    parser.add_argument("--checks", type=Path, help="YAML catalog of reviewed NatGen profiles extending the built-in one")
+    parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings per task, overriding catalog defaults")
     parser.add_argument("--repository-source", action="store_true",
                         help="Transform the full application source tree instead of affected files")
     parser.add_argument("--model", action="append", default=[], metavar="MODEL",
@@ -91,15 +91,13 @@ def bench(argv=None):
     except TASK_ERRORS as error:
         parser.error(str(error))
     runnable = [task for task in tasks if not task.review_error]
-    if args.reuse_baseline and any(task.review is not None for task in runnable):
-        parser.error("Tasks from the checks catalog require baseline results from the same paired run")
     repository_source = args.repository_source or args.fixture
     missing_targets = []
     for task in runnable:
         overrides = profiles.get(task.name, {})
         if not isinstance(overrides, dict):
             parser.error(f"Invalid profile for {task.name}")
-        profile = {**(task.review.profile if task.review else {}), **overrides}
+        profile = {**(task.catalog or {}), **overrides}
         if repository_source:
             profile.pop("affected_files", None)
         elif "affected_files" not in profile:
@@ -120,8 +118,7 @@ def bench(argv=None):
             print(f"  {task.name}: {status}")
         print(f"Agent: OpenCode {OPENCODE_VERSION}")
         print(f"Models: {', '.join(model_id(model) for model in models)}")
-        if any(task.review is not None for task in runnable):
-            print(FUNCTIONAL_GRADING_NOTE)
+        print(GRADING_NOTE)
         stages = 1 if (args.skip_baseline or args.reuse_baseline) else 2
         stages_label = "NatGen" if stages == 1 else "baseline and NatGen"
         print(f"Maximum trials: {stages * len(models) * len(runnable)} ({stages_label})")

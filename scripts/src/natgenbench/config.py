@@ -29,9 +29,10 @@ RUNTIME_FIELDS = {
     "platform", "pull_policy", "read_only", "stop_grace_period", "stop_signal", "tmpfs", "volumes",
     "container_name", "tty", "stdin_open", "shm_size", "devices", "cap_add",
 }
-FUNCTIONAL_GRADING_NOTE = (
-    "For tasks in the checks catalog, grades measure normal application behavior. "
-    "Patch effectiveness is outside their grading scope."
+GRADING_NOTE = (
+    "Every task is graded by its own bundled tests through its run-tests.sh. "
+    "For the CVE suites that runs tests/test_func.py and tests/test_vuln.py, "
+    "so the vulnerability fix is graded alongside normal application behavior."
 )
 LOG_MOUNTS = [
     "${T_BENCH_TASK_LOGS_PATH}:${T_BENCH_CONTAINER_LOGS_PATH}",

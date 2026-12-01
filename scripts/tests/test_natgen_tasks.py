@@ -5,22 +5,21 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from natgenbench.tasks import (
-    CONFTEST, FUNCTIONAL_TEST, TESTS, VERIFIED_CHECKS, VERIFIED_SUITE,
-    grading_fingerprint, select_tasks, stage_task, stage_transformed,
+    VERIFIED_SUITE, select_tasks, stage_task, stage_transformed,
 )
 
 
-class ReviewedFixtureTests(unittest.TestCase):
+class BundledGradingTests(unittest.TestCase):
     task_name = "cve-2025-10116"
 
-    def test_reviewed_fixture_is_staged_for_both_variants_and_fingerprinted(self):
+    def test_verified_suite_is_graded_by_bundled_tests(self):
+        tasks = select_tasks(VERIFIED_SUITE)
+        self.assertEqual(len(tasks), 183)
+        self.assertEqual([task for task in tasks if task.review_error], [])
+
+    def test_bundled_tests_are_staged_verbatim_for_both_variants(self):
         task, = select_tasks(VERIFIED_SUITE, selected=[self.task_name])
         self.assertEqual(task.review_error, "")
-        without_fixture = replace(task, reviewed_inputs={
-            path: content for path, content in task.reviewed_inputs.items() if path != CONFTEST
-        })
-        self.assertNotEqual(task.grading_fingerprint, grading_fingerprint(without_fixture))
-
         task.transform = {"image": "natgen"}
         with TemporaryDirectory() as directory:
             baseline = Path(directory) / "baseline"
@@ -28,23 +27,30 @@ class ReviewedFixtureTests(unittest.TestCase):
             stage_task(task, baseline, {"services": {"client": {"image": "baseline"}}}, set())
             stage_transformed(task, baseline, natgen)
             for dataset in (baseline, natgen):
-                staged = dataset / task.name
-                self.assertEqual((staged / CONFTEST).read_bytes(), (task.path / CONFTEST).read_bytes())
-                self.assertEqual({p.name for p in (staged / TESTS).iterdir()}, {CONFTEST.name, FUNCTIONAL_TEST.name})
+                staged = dataset / self.task_name
+                for name in ("task.yaml", "run-tests.sh", "tests/test_func.py", "tests/test_vuln.py", "tests/conftest.py"):
+                    self.assertEqual((staged / name).read_bytes(), (task.path / name).read_bytes())
 
-    def test_review_rejects_changed_missing_and_symlinked_fixtures(self):
+    def test_missing_grading_inputs_need_review(self):
         with TemporaryDirectory() as directory:
             dataset = Path(directory) / self.task_name
             shutil.copytree(VERIFIED_SUITE / self.task_name, dataset)
-            fixture = dataset / CONFTEST
-            fixture.write_text("", encoding="utf-8")
-            task, = select_tasks(dataset, checks=VERIFIED_CHECKS)
-            self.assertEqual(task.review_error, f"Reviewed {CONFTEST} changed")
+            (dataset / "run-tests.sh").unlink()
+            task, = select_tasks(dataset)
+            self.assertEqual(task.review_error, "Task grading requires tests/ and run-tests.sh")
 
-            fixture.unlink()
-            task, = select_tasks(dataset, checks=VERIFIED_CHECKS)
-            self.assertEqual(task.review_error, f"Review requires a regular {CONFTEST} file")
+    def test_staging_rejects_grading_inputs_changed_after_selection(self):
+        task, = select_tasks(VERIFIED_SUITE, selected=[self.task_name])
+        with TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                stage_task(replace(task, grading_fingerprint="stale"), Path(directory), {"services": {"client": {}}}, set())
 
-            fixture.symlink_to(VERIFIED_SUITE / self.task_name / CONFTEST)
-            task, = select_tasks(dataset, checks=VERIFIED_CHECKS)
-            self.assertEqual(task.review_error, f"Review requires a regular {CONFTEST} file")
+    def test_catalog_entries_hold_profiles_only(self):
+        with TemporaryDirectory() as directory:
+            catalog = Path(directory) / "catalog.yaml"
+            catalog.write_text(f"{self.task_name}:\n  tests: [test_example]\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                select_tasks(VERIFIED_SUITE, selected=[self.task_name], checks=catalog)
+            catalog.write_text(f"{self.task_name}:\n  profile:\n    source_roots: [/var/www/html]\n", encoding="utf-8")
+            task, = select_tasks(VERIFIED_SUITE, selected=[self.task_name], checks=catalog)
+            self.assertEqual(task.catalog["source_roots"], ["/var/www/html"])

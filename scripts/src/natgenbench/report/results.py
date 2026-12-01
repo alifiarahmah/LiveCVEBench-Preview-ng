@@ -4,7 +4,7 @@ import csv
 import json
 
 from .. import layout
-from ..config import COMPARISONS, COMPLETED, FUNCTIONAL_GRADING_NOTE, MODELS, model_id, model_key
+from ..config import COMPARISONS, COMPLETED, GRADING_NOTE, MODELS, model_id, model_key
 from ..tasks import NEEDS_REVIEW
 
 
@@ -56,8 +56,7 @@ def report_intro(tasks, interrupted):
     lines.extend([selection_summary(tasks), "",
                   f"Variants attempted: {len(attempted)}. Freshly built: {built}. Cache hits: {hits}. "
                   f"Rejected: {len(attempted) - admitted}. Admitted to TB: {admitted}.", ""])
-    if any(task.review is not None for task in tasks):
-        lines.extend([FUNCTIONAL_GRADING_NOTE, ""])
+    lines.extend([GRADING_NOTE, ""])
     return lines
 
 

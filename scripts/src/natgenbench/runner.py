@@ -143,8 +143,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
             "docker_prefix": docker_prefix,
             "variant_recipe": cache.recipe(task, profiles.get(task.name, {}), fixture),
         }
-        if task.review is not None:
-            record["grading"] = "functional-only"
+        record["grading"] = "bundled-tests"
         if do_baseline:
             record["baseline"] = evaluate_stage(
                 tb, "baseline", task, run, api_key, baseline, docker_prefix,
