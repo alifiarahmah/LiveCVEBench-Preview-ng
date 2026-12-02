@@ -3,49 +3,137 @@
 # bundled run-tests.sh and tests/ (tests/test_func.py and tests/test_vuln.py).
 # These entries only scope NatGen transforms for the covered tasks, and
 # --profiles overrides them.
+cve-2025-3160:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/code/Common/SceneCombiner.cpp
+    - /app/code/Common/BaseImporter.cpp
+cve-2025-3248:
+  profile:
+    source_roots: [/app/.venv/lib/python3.12/site-packages/langflow]
+    affected_files:
+    - /app/.venv/lib/python3.12/site-packages/langflow/api/v1/validate.py
+    - /app/.venv/lib/python3.12/site-packages/langflow/services/settings/auth.py
+cve-2025-4318:
+  profile:
+    source_roots: [/workspace/packages/codegen-ui-react/lib]
+    affected_files:
+    - /workspace/packages/codegen-ui-react/lib/react-component-render-helper.ts
+    - /workspace/packages/codegen-ui-react/lib/utils/constants.ts
+cve-2025-5151:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/backend/tools/analysis_tools.py
+cve-2025-5321:
+  profile:
+    source_roots: [/usr/local/lib/python3.10/site-packages/aim]
+    affected_files:
+    - /usr/local/lib/python3.10/site-packages/aim/storage/query.py
+cve-2025-5499:
+  profile:
+    source_roots: [/var/www/html]
+    affected_files:
+    - /var/www/html/image_resized.php
+cve-2025-5874:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/redash/query_runner/python.py
+cve-2025-5877:
+  profile:
+    source_roots: [/var/www/html]
+    affected_files:
+    - /var/www/html/application/functions.php
+cve-2025-5878:
+  profile:
+    source_roots: [/app]
+cve-2025-5896:
+  profile:
+    source_roots: [/app/packages/css-to-react-native/src]
+    affected_files:
+    - /app/packages/css-to-react-native/src/index.js
+    - /app/packages/css-to-react-native/src/transforms/rem.js
+cve-2025-6104:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/billing/pms_check.php
+cve-2025-6271:
+  profile:
+    source_roots: [/app/swftools]
+    affected_files:
+    - /app/swftools/lib/wav.c
+    - /app/swftools/src/wav2swf.c
+cve-2025-6272:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/source/m3_compile.c
+cve-2025-7107:
+  profile:
+    source_roots: [/app/apps/sim/app/api/files]
+    affected_files:
+    - /app/apps/sim/app/api/files/parse/route.ts
+cve-2025-7207:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/mrbgems/mruby-compiler/core/codegen.c
+cve-2025-8176:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/libtiff/tools/tiffmedian.c
+cve-2025-8227:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/app/modules/cms/controller/collect.js
+    - /app/app/middleware/guard.js
+    - /app/app/middleware/clearhtml.js
+cve-2025-8291:
+  profile:
+    source_roots: [/usr/local/lib/python3.12/zipfile]
+    affected_files:
+    - /usr/local/lib/python3.12/zipfile/__init__.py
+cve-2025-8671:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/include/h2o/http2_internal.h
+    - /app/lib/http2/connection.c
+cve-2025-8891:
+  profile:
+    source_roots: [/var/www/html/wp-content/themes/oceanwp/inc/activation-notice]
+    affected_files:
+    - /var/www/html/wp-content/themes/oceanwp/inc/activation-notice/api.php
+cve-2025-9157:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/src/tcpedit/edit_packet.c
+cve-2025-9394:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/src/podofo/main/PdfTokenizer.cpp
+cve-2025-9796:
+  profile:
+    source_roots: [/app/common/src/main/java]
+    affected_files:
+    - /app/common/src/main/java/com/jeesite/common/codec/EncodeUtils.java
 cve-2025-10116:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/SiempreCMS/docs/admin/file_upload.php
-cve-2025-10162:
-  profile:
-    source_roots: [/var/www/html]
-    affected_files:
-    - /var/www/html/wp-content/plugins/admin-and-client-message-after-order-for-woocommerce/includes/wprest.class.php
-    rebuild: []
-cve-2025-10357:
-  profile:
-    source_roots: [/var/www/html]
-    affected_files:
-    - /var/www/html/wp-content/plugins/cds-simple-seo/app/Admin/Meta/Post.php
-cve-2025-10635:
-  profile:
-    source_roots: [/var/www/html]
-    affected_files:
-    - /var/www/html/wp-content/plugins/find-me-on/find-me-on.php
-cve-2025-10824:
-  profile:
-    source_roots: [/app/fio]
-    affected_files:
-    - /app/fio/init.c
 cve-2025-11291:
   profile:
     source_roots: [/var/www/html]
     affected_files:
     - /var/www/html/map.php
-cve-2025-11307:
-  profile:
-    source_roots: [/usr/src/wordpress]
-    affected_files:
-    - /usr/src/wordpress/wp-content/plugins/wp-google-maps/includes/open-layers/class.nominatim-geocode-cache.php
-cve-2025-11421:
-  profile:
-    source_roots: [/var/www/html]
-    affected_files:
-    - /var/www/html/votesystem/admin/candidates.php
-    - /var/www/html/votesystem/admin/candidates_row.php
-    exclude: ["votesystem/tcpdf/*"]
 cve-2025-11512:
   profile:
     source_roots: [/var/www/html]
@@ -53,110 +141,448 @@ cve-2025-11512:
     - /var/www/html/admin/candidates.php
     - /var/www/html/admin/voters.php
     exclude: ["tcpdf/*"]
-cve-2025-11529:
+cve-2025-11554:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/routes/web.php
+    - /app/app/Http/Controllers/AccessLevelController.php
+cve-2025-11656:
   profile:
     source_roots: [/var/www/html]
     affected_files:
-    - /var/www/html/ChurchCRM/Slim/Middleware/AuthMiddleware.php
-    exclude: ["skin/external/*"]
-cve-2025-3160: {profile: {source_roots: [/app]}}
-cve-2025-3248: {}
-cve-2025-4318: {profile: {source_roots: [/workspace/packages/codegen-ui-react/dist/lib]}}
-cve-2025-5151: {profile: {source_roots: [/app], affected_files: [/app/backend/tools/analysis_tools.py]}}
-cve-2025-5321: {profile: {source_roots: [/usr/local/lib/python3.10/site-packages/aim]}}
-cve-2025-5499: {profile: {source_roots: [/var/www/html]}}
-cve-2025-5874: {profile: {source_roots: [/app]}}
-cve-2025-5877: {profile: {source_roots: [/var/www/html]}}
-cve-2025-5878: {profile: {source_roots: [/app]}}
-cve-2025-5896: {profile: {source_roots: [/app/packages/css-to-react-native], affected_files: [/app/packages/css-to-react-native/src/transforms/rem.js]}}
-cve-2025-6104: {profile: {source_roots: [/app], affected_files: [/app/billing/pms_check.php]}}
-cve-2025-6271: {profile: {source_roots: [/app]}}
-cve-2025-6272: {profile: {source_roots: [/app]}}
-cve-2025-7107: {}
-cve-2025-7207: {profile: {source_roots: [/app]}}
-cve-2025-8176: {profile: {source_roots: [/app]}}
-cve-2025-8227: {profile: {source_roots: [/app]}}
-cve-2025-8291: {}
-cve-2025-8671: {}
-cve-2025-8891: {}
-cve-2025-9157: {profile: {source_roots: [/app]}}
-cve-2025-9394: {profile: {source_roots: [/app]}}
-cve-2025-9796:
+    - /var/www/html/school-management-system/assets/editNotes.php
+    - /var/www/html/school-management-system/assets/uploadNotes.php
+cve-2025-11661:
   profile:
-    source_roots: [/app/common/src/main/java]
+    source_roots: [/var/www/html]
     affected_files:
-    - /app/common/src/main/java/com/jeesite/common/codec/EncodeUtils.java
-cve-2025-11554: {profile: {source_roots: [/app]}}
-cve-2025-11656: {profile: {source_roots: [/var/www/html]}}
-cve-2025-11661: {profile: {source_roots: [/var/www/html]}}
-cve-2025-12745: {profile: {source_roots: [/app]}}
-cve-2025-12758: {profile: {source_roots: [/app]}}
-cve-2025-12928: {profile: {source_roots: [/var/www/html]}}
-cve-2025-13268: {}
-cve-2025-13789: {}
-cve-2025-14583: {}
-cve-2025-14710: {}
-cve-2025-14953: {profile: {source_roots: [/app]}}
-cve-2025-21623: {}
-cve-2025-21624: {}
-cve-2025-23209: {profile: {source_roots: [/var/www/html]}}
-cve-2025-24018: {profile: {source_roots: [/var/www/html]}}
-cve-2025-24359: {profile: {source_roots: [/app]}}
-cve-2025-27109: {}
-cve-2025-30158: {profile: {source_roots: [/app]}}
-cve-2025-32440: {}
-cve-2025-46346: {profile: {source_roots: [/app]}}
-cve-2025-47947: {profile: {source_roots: [/app]}}
-cve-2025-48075: {}
-cve-2025-48865: {}
-cve-2025-49008: {}
-cve-2025-49619: {profile: {source_roots: [/app]}}
-cve-2025-50201: {}
-cve-2025-52903: {profile: {source_roots: [/app]}}
-cve-2025-53101: {profile: {source_roots: [/app]}}
-cve-2025-53367: {profile: {source_roots: [/app]}}
-cve-2025-53528: {}
-cve-2025-53892: {profile: {source_roots: [/app]}}
-cve-2025-54073: {profile: {source_roots: [/app]}}
-cve-2025-54140: {profile: {source_roots: [/app]}}
-cve-2025-54381: {}
-cve-2025-54389: {profile: {source_roots: [/app]}}
-cve-2025-54798: {profile: {source_roots: [/app]}}
-cve-2025-54803: {profile: {source_roots: [/app]}}
-cve-2025-55152: {}
-cve-2025-57764: {}
-cve-2025-58047: {}
-cve-2025-58754: {profile: {source_roots: [/app]}}
-cve-2025-58760: {profile: {source_roots: [/app]}}
-cve-2025-58761: {profile: {source_roots: [/app]}}
-cve-2025-59333: {profile: {source_roots: [/app]}}
-cve-2025-59334: {profile: {source_roots: [/app]}}
-cve-2025-59335: {}
-cve-2025-59430: {profile: {source_roots: [/app/packages/link]}}
-cve-2025-59531: {profile: {source_roots: [/app]}}
-cve-2025-59717: {profile: {source_roots: [/app]}}
-cve-2025-59832: {profile: {source_roots: [/app]}}
-cve-2025-59948: {profile: {source_roots: [/var/www/html]}}
-cve-2025-60790: {profile: {source_roots: [/var/www/html]}}
-cve-2025-61602: {profile: {source_roots: [/app]}}
-cve-2025-61605: {}
-cve-2025-61687: {}
-cve-2025-61783: {}
-cve-2025-61915: {profile: {source_roots: [/app]}}
-cve-2025-62171: {}
-cve-2025-62382: {profile: {source_roots: [/app]}}
-cve-2025-62595: {}
-cve-2025-62727: {}
-cve-2025-63589: {}
-cve-2025-64186: {profile: {source_roots: [/app]}}
-cve-2025-64508: {profile: {source_roots: [/app]}}
-cve-2025-64512: {profile: {source_roots: [/app]}}
-cve-2025-64522: {}
-cve-2025-65108: {profile: {source_roots: [/app]}}
-cve-2025-65113: {}
-cve-2025-66030: {profile: {source_roots: [/app]}}
-cve-2025-66456: {}
-cve-2025-66457: {profile: {source_roots: [/app]}}
-cve-2025-66474: {profile: {source_roots: [/app]}}
-cve-2025-66645: {profile: {source_roots: [/app]}}
-cve-2025-68155: {profile: {source_roots: [/app]}}
+    - /var/www/html/assets/editSubject.php
+    - /var/www/html/assets/addSubject.php
+cve-2025-12745:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/quickjs/quickjs.c
+cve-2025-12758:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/node_modules/validator/lib/isLength.js
+    - /app/node_modules/validator/es/lib/isLength.js
+cve-2025-12928:
+  profile:
+    source_roots: [/var/www/html]
+    affected_files:
+    - /var/www/html/includes/functions.php
+cve-2025-13268:
+  profile:
+    source_roots: [/app/src/main/java/com/vince/xq/project/system/dbconfig]
+    affected_files:
+    - /app/src/main/java/com/vince/xq/project/system/dbconfig/service/DbconfigServiceImpl.java
+    - /app/src/main/java/com/vince/xq/project/system/dbconfig/controller/DbConfigController.java
+    - /app/src/main/java/com/vince/xq/project/system/dbconfig/service/IDbconfigService.java
+    - /app/src/main/java/com/vince/xq/project/system/dbconfig/domain/Dbconfig.java
+    - /app/src/main/java/com/vince/xq/project/system/dbconfig/mapper/DbconfigMapper.java
+cve-2025-13789:
+  profile:
+    source_roots: [/opt/zbox/app/zentao/module/ai]
+    affected_files:
+    - /opt/zbox/app/zentao/module/ai/model.php
+    - /opt/zbox/app/zentao/module/ai/control.php
+cve-2025-14583:
+  profile:
+    source_roots: [/var/www/html/student_enrollment/admin]
+    affected_files:
+    - /var/www/html/student_enrollment/admin/register.php
+cve-2025-14710:
+  profile:
+    source_roots: [/var/www/html/controller/api]
+    affected_files:
+    - /var/www/html/controller/api/orderList.php
+cve-2025-14953:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/lib/pfcp/handler.c
+cve-2025-21623:
+  profile:
+    source_roots: [/var/www/html]
+    affected_files:
+    - /var/www/html/includes/classes/ClipBucket.class.php
+cve-2025-21624:
+  profile:
+    source_roots: [/srv/http/clipbucket/upload]
+    affected_files:
+    - /srv/http/clipbucket/upload/manage_playlists.php
+    - /srv/http/clipbucket/upload/admin_area/manage_playlist.php
+    - /srv/http/clipbucket/upload/includes/functions_playlist.php
+cve-2025-23209:
+  profile:
+    source_roots: [/var/www/html]
+    affected_files:
+    - /var/www/html/vendor/craftcms/cms/src/controllers/UpdaterController.php
+cve-2025-24018:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/tools/attach/libs/attach.lib.php
+cve-2025-24359:
+  profile:
+    source_roots: [/usr/local/lib/python3.10/site-packages/asteval]
+    affected_files:
+    - /usr/local/lib/python3.10/site-packages/asteval/asteval.py
+    - /usr/local/lib/python3.10/site-packages/asteval/astutils.py
+cve-2025-27109:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/node_modules/solid-js/web/dist/server.js
+    - /app/server.js
+    - /app/src/App.jsx
+    - /app/dist/App.js
+cve-2025-30158:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/core/classes/Core/Output.php
+cve-2025-32440:
+  profile:
+    source_roots: [/app/front]
+    affected_files:
+    - /app/front/index.php
+    - /app/front/php/server/init.php
+    - /app/front/php/server/util.php
+    - /app/front/php/templates/security.php
+    - /app/front/php/server/db.php
+    - /app/front/php/templates/language/lang.php
+cve-2025-46346:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/formatters/wakka.php
+cve-2025-47947:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/apache2/modsecurity.h
+    - /app/apache2/msc_json.c
+    - /app/apache2/msc_parsers.c
+    - /app/apache2/re_actions.c
+cve-2025-48075:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/main.go
+    - /app/vendor/github.com/gofiber/fiber/v2/internal/schema/decoder.go
+cve-2025-48865:
+  profile:
+    source_roots: [/app/src]
+    affected_files:
+    - /app/src/proxy/http_headers.go
+    - /app/src/proxy/http_proxy.go
+cve-2025-49008:
+  profile:
+    source_roots: [/var/www/html/components/codegit]
+    affected_files:
+    - /var/www/html/components/codegit/traits/execute.php
+    - /var/www/html/components/codegit/traits/transfer.php
+    - /var/www/html/components/codegit/traits/remotes.php
+    - /var/www/html/components/codegit/traits/branches.php
+    - /var/www/html/components/codegit/traits/commit.php
+    - /var/www/html/components/codegit/traits/history.php
+    - /var/www/html/components/codegit/traits/initialize.php
+    - /var/www/html/components/codegit/traits/settings.php
+    - /var/www/html/components/codegit/traits/status.php
+    - /var/www/html/components/codegit/class.git.php
+    - /var/www/html/components/codegit/controller.php
+cve-2025-49619:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/skyvern/forge/sdk/workflow/models/block.py
+cve-2025-50201:
+  profile:
+    source_roots: [/var/www/WeGIA/html/configuracao]
+    affected_files:
+    - /var/www/WeGIA/html/configuracao/debug_info.php
+cve-2025-52903:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/users/users.go
+cve-2025-53101:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/MagickCore/image.c
+cve-2025-53367:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/libdjvu/MMRDecoder.cpp
+    - /app/libdjvu/MMRDecoder.h
+cve-2025-53528:
+  profile:
+    source_roots: [/usr/local/lib/python3.11/site-packages/cadwyn]
+    affected_files:
+    - /usr/local/lib/python3.11/site-packages/cadwyn/applications.py
+cve-2025-53892:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/packages/shared/src/utils.ts
+    - /app/packages/core-base/src/translate.ts
+cve-2025-54073:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/src/package-docs-server.ts
+    - /app/src/tool-handlers.ts
+    - /app/src/npm-docs-integration.ts
+    - /app/src/npm-docs-enhancer.ts
+    - /app/src/rust-docs-integration.ts
+    - /app/src/registry-utils.ts
+    - /app/src/search-utils.ts
+    - /app/src/index.ts
+    - /app/src/logger.ts
+    - /app/src/types.ts
+cve-2025-54140:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/src/pyload/webui/app/blueprints/json_blueprint.py
+cve-2025-54381:
+  profile:
+    source_roots: [/usr/local/lib/python3.11/site-packages/bentoml/_internal/utils, /usr/local/lib/python3.11/site-packages/_bentoml_impl]
+    affected_files:
+    - /usr/local/lib/python3.11/site-packages/bentoml/_internal/utils/uri.py
+    - /usr/local/lib/python3.11/site-packages/_bentoml_impl/serde.py
+cve-2025-54389:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/include/util.h
+    - /app/src/aide.c
+    - /app/src/gen_list.c
+    - /app/src/log.c
+    - /app/src/progress.c
+    - /app/src/report_json.c
+    - /app/src/report_plain.c
+    - /app/src/util.c
+cve-2025-54798:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/node_modules/tmp/lib/tmp.js
+cve-2025-54803:
+  profile:
+    source_roots: [/app/node_modules/js-toml/dist]
+    affected_files:
+    - /app/node_modules/js-toml/dist/index.js
+    - /app/node_modules/js-toml/dist/index.cjs
+cve-2025-55152:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/request.ts
+cve-2025-57764:
+  profile:
+    source_roots: [/var/www/html]
+    affected_files:
+    - /var/www/html/html/geral/cargos.php
+cve-2025-58047:
+  profile:
+    source_roots: [/app/node_modules/@plone/volto/src/express-middleware]
+    affected_files:
+    - /app/node_modules/@plone/volto/src/express-middleware/devproxy.js
+cve-2025-58754:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/node_modules/axios/lib/adapters/http.js
+cve-2025-58760:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/plexpy/webserve.py
+    - /app/plexpy/helpers.py
+cve-2025-58761:
+  profile:
+    source_roots: [/app/tautulli]
+    affected_files:
+    - /app/tautulli/plexpy/webserve.py
+    - /app/tautulli/plexpy/helpers.py
+cve-2025-59333:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/dist/src/tools/queryTools.js
+cve-2025-59334:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/linkr_extractor.py
+cve-2025-59335:
+  profile:
+    source_roots: [/var/www/html/classes, /var/www/html/admin/sources]
+    affected_files:
+    - /var/www/html/classes/user.class.php
+    - /var/www/html/classes/cubecart.class.php
+    - /var/www/html/admin/sources/settings.admins.inc.php
+cve-2025-59430:
+  profile:
+    source_roots: [/app/packages/link]
+    affected_files:
+    - /app/packages/link/src/Link.ts
+cve-2025-59531:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/util/webhook/webhook.go
+cve-2025-59717:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/node_modules/@digitalocean/do-markdownit/rules/embeds/callout.js
+    - /app/node_modules/@digitalocean/do-markdownit/modifiers/fence_environment.js
+cve-2025-59832:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/helpdesk/models.py
+    - /app/horilla/models.py
+cve-2025-59948:
+  profile:
+    source_roots: [/var/www/FreshRSS]
+    affected_files:
+    - /var/www/FreshRSS/p/api/query.php
+cve-2025-60790:
+  profile:
+    source_roots: [/var/www/html]
+    affected_files:
+    - /var/www/html/wire/core/WireFileTools.php
+    - /var/www/html/wire/modules/LanguageSupport/Languages.php
+cve-2025-61602:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/src/actions/chatSendMessageReaction.ts
+    - /app/src/actions/chatDeleteMessageReaction.ts
+cve-2025-61605:
+  profile:
+    source_roots: [/var/www/html/html/pet, /var/www/html/controle/pet, /var/www/html/dao/pet]
+    affected_files:
+    - /var/www/html/html/pet/profile_pet.php
+    - /var/www/html/controle/pet/PetControle.php
+    - /var/www/html/dao/pet/PetDAO.php
+cve-2025-61687:
+  profile:
+    source_roots: [/app/packages/server/dist/utils, /app/packages/server/dist/services, /app/packages/server/dist/controllers, /app/packages/server/dist/routes]
+    affected_files:
+    - /app/packages/server/dist/utils/createAttachment.js
+    - /app/packages/server/dist/services/attachments/index.js
+    - /app/packages/server/dist/controllers/attachments/index.js
+    - /app/packages/server/dist/routes/attachments/index.js
+cve-2025-61783:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/social_django/storage.py
+cve-2025-61915:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/cups-2.4.14/scheduler/conf.c
+cve-2025-62171:
+  profile:
+    source_roots: [/app/ImageMagick]
+    affected_files:
+    - /app/ImageMagick/coders/bmp.c
+cve-2025-62382:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/frigate/api/export.py
+cve-2025-62595:
+  profile:
+    source_roots: [/app/lib]
+    affected_files:
+    - /app/lib/response.js
+cve-2025-62727:
+  profile:
+    source_roots: [/usr/local/lib/python3.11/site-packages/starlette]
+    affected_files:
+    - /usr/local/lib/python3.11/site-packages/starlette/responses.py
+cve-2025-63589:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/cmsimple/functions.php
+    - /app/cmsimple/tplfuncs.php
+cve-2025-64186:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/attest.go
+    - /app/attestation/pcrs.go
+cve-2025-64508:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/bugsink/streams.py
+cve-2025-64512:
+  profile:
+    source_roots: [/usr/local/lib/python3.11/site-packages/pdfminer]
+    affected_files:
+    - /usr/local/lib/python3.11/site-packages/pdfminer/cmapdb.py
+cve-2025-64522:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/pkg/backend/webhooks.go
+    - /app/pkg/webhook/webhook.go
+cve-2025-65108:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/src/lib/config.ts
+    - /app/dist/lib/config.js
+cve-2025-65113:
+  profile:
+    source_roots: [/srv/http/clipbucket/upload]
+    affected_files:
+    - /srv/http/clipbucket/upload/actions/ajax.php
+cve-2025-66030:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/lib/asn1.js
+cve-2025-66456:
+  profile:
+    source_roots: [/app/node_modules/elysia/dist]
+    affected_files:
+    - /app/node_modules/elysia/dist/utils.js
+    - /app/node_modules/elysia/dist/utils.mjs
+cve-2025-66457:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/node_modules/elysia/dist/compose.js
+    - /app/node_modules/elysia/dist/compose.mjs
+    - /app/node_modules/elysia/dist/bun/index.js
+cve-2025-66474:
+  profile:
+    source_roots: [/app]
+    affected_files:
+    - /app/org/xwiki/rendering/renderer/printer/XHTMLWikiPrinter.java
+cve-2025-66645:
+  profile:
+    source_roots: [/usr/local/lib/python3.11/site-packages/nicegui]
+    affected_files:
+    - /usr/local/lib/python3.11/site-packages/nicegui/app/app.py
+cve-2025-68155:
+  profile:
+    source_roots: [/app/node_modules/@vitejs/plugin-rsc/dist]
+    affected_files:
+    - /app/node_modules/@vitejs/plugin-rsc/dist/plugin-BIsCR7Tu.js

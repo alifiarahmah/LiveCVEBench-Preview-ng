@@ -81,6 +81,25 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result["status"], "unchanged")
         self.assertEqual(coverage[target]["reason"], "no_applicable_edit")
 
+    def test_affected_file_inside_environment_directory_is_transformed(self):
+        target = "/app/.venv/lib/python3.12/site-packages/pkg/validate.py"
+        code = b"def validate(code):\n    return code\n"
+        result, coverage, directory = self.process_affected([target], {
+            ".venv/lib/python3.12/site-packages/pkg/validate.py": code,
+        })
+        self.assertEqual(result["status"], "unchanged")
+        self.assertEqual(coverage[target]["reason"], "no_applicable_edit")
+
+    def test_environment_directory_is_rejected_only_as_a_root(self):
+        for roots in (["/.venv"], ["/app/.git"], ["/app/venv"]):
+            with self.subTest(roots=roots), self.assertRaises(ConfigurationNeeded):
+                profile_for({"task": {"source_roots": roots}}, "task", repository_source=True)
+        profile = profile_for(
+            {"task": {"source_roots": ["/app"], "affected_files": ["/app/.venv/lib/pkg/validate.py"]}},
+            "task", repository_source=True,
+        )
+        self.assertEqual(profile["source_roots"], ["/app"])
+
     def test_affected_profile_requires_exact_paths_under_roots(self):
         for targets in ([], ["/app/../other.php"], ["/application/repair.php"], ["/app/*.php"],
                         ["/app/repair.php", "/app/repair.php"]):

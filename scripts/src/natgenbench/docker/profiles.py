@@ -64,7 +64,7 @@ def profile_for(profiles, name, repository_source=False, *, discover_roots=False
                for j, b in enumerate(map(PurePosixPath, roots)) if i != j):
             raise ConfigurationNeeded("source_roots must not overlap")
         if repository_source and any(
-            ALWAYS_EXCLUDE_DIRS.intersection(PurePosixPath(root).parts) for root in roots
+            PurePosixPath(root).name in ALWAYS_EXCLUDE_DIRS for root in roots
         ):
             raise ConfigurationNeeded("source_roots cannot select metadata or environment directories")
         profile["source_roots"] = roots

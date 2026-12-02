@@ -73,6 +73,8 @@ def source_tree(docker, container, root, destination, profile, coverage):
     excluded_dirs = SKIP_DIRS
     if coverage is not None:
         excluded_dirs = (excluded_dirs - REPOSITORY_TEST_DIRS) | ALWAYS_EXCLUDE_DIRS
+    if targets is not None:
+        excluded_dirs = excluded_dirs - ALWAYS_EXCLUDE_DIRS
     with tempfile.TemporaryFile() as raw:
         if docker("cp", f"{container}:{root}/.", "-", stdout_file=raw, allow_missing=True) is None:
             if targets is None:
