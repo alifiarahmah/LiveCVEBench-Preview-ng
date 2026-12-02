@@ -38,7 +38,7 @@ def local_path(parent, value):
     return path
 
 
-def profile_for(profiles, name, repository_source=False, *, discover_roots=False):
+def profile_for(profiles, name, repository_source=False, *, discover_roots=False, allow_incomplete=False):
     profile = profiles.get(name, {})
     if not isinstance(profile, dict) or profile.keys() - PROFILE_KEYS:
         raise ConfigurationNeeded("Unknown or invalid profile fields")
@@ -70,7 +70,9 @@ def profile_for(profiles, name, repository_source=False, *, discover_roots=False
         profile["source_roots"] = roots
     if "affected_files" in profile:
         if "source_roots" not in profile:
-            raise ConfigurationNeeded("Set source_roots when using affected_files")
+            if not allow_incomplete:
+                raise ConfigurationNeeded("Set source_roots when using affected_files")
+            return profile
         roots = [PurePosixPath(root) for root in profile["source_roots"]]
         affected = []
         for value in profile["affected_files"]:

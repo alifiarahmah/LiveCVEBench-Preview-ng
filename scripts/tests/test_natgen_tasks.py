@@ -54,3 +54,14 @@ class BundledGradingTests(unittest.TestCase):
             catalog.write_text(f"{self.task_name}:\n  profile:\n    source_roots: [/var/www/html]\n", encoding="utf-8")
             task, = select_tasks(VERIFIED_SUITE, selected=[self.task_name], checks=catalog)
             self.assertEqual(task.catalog["source_roots"], ["/var/www/html"])
+
+    def test_catalog_keeps_affected_files_awaiting_source_roots(self):
+        with TemporaryDirectory() as directory:
+            catalog = Path(directory) / "catalog.yaml"
+            catalog.write_text(
+                f"{self.task_name}:\n  profile:\n    affected_files: [/var/www/html/map.php]\n",
+                encoding="utf-8",
+            )
+            task, = select_tasks(VERIFIED_SUITE, selected=[self.task_name], checks=catalog)
+            self.assertEqual(task.catalog["affected_files"], ["/var/www/html/map.php"])
+            self.assertNotIn("source_roots", task.catalog)

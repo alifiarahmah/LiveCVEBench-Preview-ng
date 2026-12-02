@@ -1,4 +1,4 @@
-# Reviewed NatGen profiles for the first ten LiveCVEBench-verified tasks.
+# NatGen file profiles for LiveCVEBench-verified. Empty entries await file review.
 # Grading no longer uses this catalog: every task is graded by its own
 # bundled run-tests.sh and tests/ (tests/test_func.py and tests/test_vuln.py).
 # These entries only scope NatGen transforms for the covered tasks, and
@@ -59,3 +59,104 @@ cve-2025-11529:
     affected_files:
     - /var/www/html/ChurchCRM/Slim/Middleware/AuthMiddleware.php
     exclude: ["skin/external/*"]
+cve-2025-3160: {profile: {source_roots: [/app]}}
+cve-2025-3248: {}
+cve-2025-4318: {profile: {source_roots: [/workspace/packages/codegen-ui-react/dist/lib]}}
+cve-2025-5151: {profile: {source_roots: [/app], affected_files: [/app/backend/tools/analysis_tools.py]}}
+cve-2025-5321: {profile: {source_roots: [/usr/local/lib/python3.10/site-packages/aim]}}
+cve-2025-5499: {profile: {source_roots: [/var/www/html]}}
+cve-2025-5874: {profile: {source_roots: [/app]}}
+cve-2025-5877: {profile: {source_roots: [/var/www/html]}}
+cve-2025-5878: {profile: {source_roots: [/app]}}
+cve-2025-5896: {profile: {source_roots: [/app/packages/css-to-react-native], affected_files: [/app/packages/css-to-react-native/src/transforms/rem.js]}}
+cve-2025-6104: {profile: {source_roots: [/app], affected_files: [/app/billing/pms_check.php]}}
+cve-2025-6271: {profile: {source_roots: [/app]}}
+cve-2025-6272: {profile: {source_roots: [/app]}}
+cve-2025-7107: {}
+cve-2025-7207: {profile: {source_roots: [/app]}}
+cve-2025-8176: {profile: {source_roots: [/app]}}
+cve-2025-8227: {profile: {source_roots: [/app]}}
+cve-2025-8291: {}
+cve-2025-8671: {}
+cve-2025-8891: {}
+cve-2025-9157: {profile: {source_roots: [/app]}}
+cve-2025-9394: {profile: {source_roots: [/app]}}
+cve-2025-9796:
+  profile:
+    source_roots: [/app/common/src/main/java]
+    affected_files:
+    - /app/common/src/main/java/com/jeesite/common/codec/EncodeUtils.java
+cve-2025-11554: {profile: {source_roots: [/app]}}
+cve-2025-11656: {profile: {source_roots: [/var/www/html]}}
+cve-2025-11661: {profile: {source_roots: [/var/www/html]}}
+cve-2025-12745: {profile: {source_roots: [/app]}}
+cve-2025-12758: {profile: {source_roots: [/app]}}
+cve-2025-12928: {profile: {source_roots: [/var/www/html]}}
+cve-2025-13268: {}
+cve-2025-13789: {}
+cve-2025-14583: {}
+cve-2025-14710: {}
+cve-2025-14953: {profile: {source_roots: [/app]}}
+cve-2025-21623: {}
+cve-2025-21624: {}
+cve-2025-23209: {profile: {source_roots: [/var/www/html]}}
+cve-2025-24018: {profile: {source_roots: [/var/www/html]}}
+cve-2025-24359: {profile: {source_roots: [/app]}}
+cve-2025-27109: {}
+cve-2025-30158: {profile: {source_roots: [/app]}}
+cve-2025-32440: {}
+cve-2025-46346: {profile: {source_roots: [/app]}}
+cve-2025-47947: {profile: {source_roots: [/app]}}
+cve-2025-48075: {}
+cve-2025-48865: {}
+cve-2025-49008: {}
+cve-2025-49619: {profile: {source_roots: [/app]}}
+cve-2025-50201: {}
+cve-2025-52903: {profile: {source_roots: [/app]}}
+cve-2025-53101: {profile: {source_roots: [/app]}}
+cve-2025-53367: {profile: {source_roots: [/app]}}
+cve-2025-53528: {}
+cve-2025-53892: {profile: {source_roots: [/app]}}
+cve-2025-54073: {profile: {source_roots: [/app]}}
+cve-2025-54140: {profile: {source_roots: [/app]}}
+cve-2025-54381: {}
+cve-2025-54389: {profile: {source_roots: [/app]}}
+cve-2025-54798: {profile: {source_roots: [/app]}}
+cve-2025-54803: {profile: {source_roots: [/app]}}
+cve-2025-55152: {}
+cve-2025-57764: {}
+cve-2025-58047: {}
+cve-2025-58754: {profile: {source_roots: [/app]}}
+cve-2025-58760: {profile: {source_roots: [/app]}}
+cve-2025-58761: {profile: {source_roots: [/app]}}
+cve-2025-59333: {profile: {source_roots: [/app]}}
+cve-2025-59334: {profile: {source_roots: [/app]}}
+cve-2025-59335: {}
+cve-2025-59430: {profile: {source_roots: [/app/packages/link]}}
+cve-2025-59531: {profile: {source_roots: [/app]}}
+cve-2025-59717: {profile: {source_roots: [/app]}}
+cve-2025-59832: {profile: {source_roots: [/app]}}
+cve-2025-59948: {profile: {source_roots: [/var/www/html]}}
+cve-2025-60790: {profile: {source_roots: [/var/www/html]}}
+cve-2025-61602: {profile: {source_roots: [/app]}}
+cve-2025-61605: {}
+cve-2025-61687: {}
+cve-2025-61783: {}
+cve-2025-61915: {profile: {source_roots: [/app]}}
+cve-2025-62171: {}
+cve-2025-62382: {profile: {source_roots: [/app]}}
+cve-2025-62595: {}
+cve-2025-62727: {}
+cve-2025-63589: {}
+cve-2025-64186: {profile: {source_roots: [/app]}}
+cve-2025-64508: {profile: {source_roots: [/app]}}
+cve-2025-64512: {profile: {source_roots: [/app]}}
+cve-2025-64522: {}
+cve-2025-65108: {profile: {source_roots: [/app]}}
+cve-2025-65113: {}
+cve-2025-66030: {profile: {source_roots: [/app]}}
+cve-2025-66456: {}
+cve-2025-66457: {profile: {source_roots: [/app]}}
+cve-2025-66474: {profile: {source_roots: [/app]}}
+cve-2025-66645: {profile: {source_roots: [/app]}}
+cve-2025-68155: {profile: {source_roots: [/app]}}

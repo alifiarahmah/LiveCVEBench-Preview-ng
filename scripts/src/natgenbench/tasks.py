@@ -51,7 +51,8 @@ def load_catalog(path):
         if entry.keys() - {"profile"} or not isinstance(profile, dict):
             raise ValueError(f"{path}: invalid catalog entry for {name} (only profile settings are supported)")
         try:
-            profile = profile_for({name: profile}, name, repository_source=True, discover_roots=True)
+            profile = profile_for({name: profile}, name, repository_source=True, discover_roots=True,
+                                  allow_incomplete=True)
         except ConfigurationNeeded as error:
             raise ValueError(f"{path}: invalid profile for {name}: {error}") from error
         catalog[name] = profile
