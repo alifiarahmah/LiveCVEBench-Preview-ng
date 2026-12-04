@@ -3,11 +3,9 @@ import csv
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
@@ -20,7 +18,7 @@ from natgenbench.docker.profiles import profile_for
 from natgenbench.docker.transform import transform_task
 from natgenbench.tasks import Task
 from natgenbench.transform.edits import project_tokens
-from natgenbench.transform.engine import transform_once
+from natgenbench.transform.engine import transform_file, transform_once
 from natgenbench.transform.parser import natgen, nodes, source_parser
 from natgenbench.utils.process import CommandFailed, ConfigurationNeeded
 
@@ -115,13 +113,13 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(result["scope"], "affected-files")
         self.assertEqual(result["affected_files"], [])
 
-    def test_php_comparison_and_local_binding(self):
+    def test_default_php_transforms_swap_comparison_and_preserve_names(self):
         src = "<?php function f($arg) { $local = 4; /* café */ return $local < $arg; }"
-        swapped = transform_once("php", src, natgen().OperandSwap, 0)
+        path = Path(self.enterContext(TemporaryDirectory())) / "source.php"
+        path.write_text(src, encoding="utf-8")
+        swapped, record = transform_file(path, "php", 0)
         self.assertEqual(swapped, src.replace("$local < $arg", "$arg > $local"))
-        self.assertEqual(transform_once("php", src, natgen().VarRenamer, 0), src.replace("$local", "$VAR_0"))
-        for body in ('echo $_GET["x"];', '$local = 4; echo $$arg;', '$local = 4; echo compact("local");'):
-            self.assertIsNone(transform_once("php", f"<?php function f($arg) {{ {body} }}", natgen().VarRenamer, 0))
+        self.assertEqual(record["transformations"], ["operand_swap"])
 
     def test_distant_edits_and_c_directives(self):
         src = b"int before;\n#define SCALE(x) \\\n ((x) < 4)\nint after;\n"
@@ -140,13 +138,10 @@ class SourceTests(unittest.TestCase):
                 subprocess.run([compiler, "-x", "c", "-", "-o", exe], input=candidate.encode(), check=True)
                 subprocess.run([exe], check=True)
 
-    def test_deterministic_across_interpreters(self):
-        cmd = [sys.executable, "-c", "from natgenbench.transform.parser import natgen;"
-               "from natgenbench.transform.engine import transform_once;"
-               "print(transform_once('python', 'def f(a, b, c): return a + b + c', natgen().VarRenamer, 2))"]
-        outputs = [subprocess.check_output(cmd, env={**os.environ, "PYTHONHASHSEED": s}) for s in ("1", "91")]
-        self.assertNotEqual(outputs[0].strip(), b"None")
-        self.assertEqual(*outputs)
+    def test_default_python_transforms_preserve_names(self):
+        path = Path(self.enterContext(TemporaryDirectory())) / "source.py"
+        path.write_text("def f(a, b, c): return a + b + c\n", encoding="utf-8")
+        self.assertEqual(transform_file(path, "python", 2), (None, None))
 
 
 class CacheTests(unittest.TestCase):

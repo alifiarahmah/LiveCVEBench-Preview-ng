@@ -62,9 +62,8 @@ if candidate is not None:
         return None
 ```
 
-A `language == "go"` branch belongs beside the `comparison_swap` and
-`php_local_rename` special cases at the top of that function, repairing the
-flattened stream before it reaches `project_tokens`.
+Handle `language == "go"` after splitting the flattened stream and before
+passing the tokens to `project_tokens`.
 
 ## Why not fix it upstream
 

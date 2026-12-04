@@ -19,7 +19,8 @@ from .docker.profiles import profile_for
 ROOT = Path(__file__).resolve().parents[3]
 VERIFIED_SUITE = ROOT / "tasks/LiveCVEBench-verified"
 VERIFIED_SUBSET = ROOT / "tasks/LiveCVEBench-verified-100cve"
-VERIFIED_CHECKS = ROOT / "examples/natgen-bench/verified-checks.yaml"
+VERIFIED_PROFILE_CATALOG = ROOT / "scripts/verified-profile-catalog.yaml"
+CATALOG_AFFECTED_FILES_REQUIRED = "Set reviewed affected_files in scripts/verified-profile-catalog.yaml"
 TASK_SPEC = Path("task.yaml")
 TEST_RUNNER = Path("run-tests.sh")
 TESTS = Path("tests")
@@ -44,7 +45,14 @@ class Task:
         return self.path.name
 
 
-def load_catalog(path):
+def merge_task_profile(catalog_profile, overrides, *, catalog_files_only):
+    if catalog_files_only and "affected_files" in overrides:
+        overrides = overrides.copy()
+        overrides.pop("affected_files")
+    return {**catalog_profile, **overrides}
+
+
+def load_catalog(path, *, catalog_files_only=False):
     catalog = {}
     for name, entry in load_mapping(path).items():
         if not isinstance(name, str) or not TASK_ID.fullmatch(name) or not isinstance(entry, dict):
@@ -52,6 +60,7 @@ def load_catalog(path):
         profile = entry.get("profile", {})
         if entry.keys() - {"profile"} or not isinstance(profile, dict):
             raise ValueError(f"{path}: invalid catalog entry for {name} (only profile settings are supported)")
+        profile = merge_task_profile({}, profile, catalog_files_only=catalog_files_only)
         try:
             profile = profile_for({name: profile}, name, repository_source=True, discover_roots=True,
                                   allow_incomplete=True)
@@ -93,17 +102,25 @@ def discover_tasks(dataset, selected, include, exclude, *, first_ten_verified):
     return paths
 
 
+def dataset_suite(dataset):
+    return dataset.parent if (dataset / TASK_SPEC).is_file() else dataset
+
+
+def is_verified_dataset(dataset):
+    return dataset_suite(dataset) in (VERIFIED_SUITE.resolve(), VERIFIED_SUBSET.resolve())
+
+
 def task_catalog(dataset, checks=None):
-    suite = dataset.parent if (dataset / TASK_SPEC).is_file() else dataset
-    catalog = {}
-    if suite in (VERIFIED_SUITE.resolve(), VERIFIED_SUBSET.resolve()) and (checks is None or VERIFIED_CHECKS.exists()):
-        catalog = load_catalog(VERIFIED_CHECKS)
-    if checks is not None:
-        catalog.update(load_catalog(checks))
-    if suite == VERIFIED_SUBSET.resolve():
-        for name, profile in list(catalog.items()):
-            if re.fullmatch(r"cve-\d{4}-\d+", name):
-                catalog.setdefault(name + NO_DESCRIPTION_SUFFIX, profile)
+    verified = is_verified_dataset(dataset)
+    catalog = load_catalog(VERIFIED_PROFILE_CATALOG) if verified else {}
+    overrides = load_catalog(checks, catalog_files_only=verified) if checks is not None else {}
+    if dataset_suite(dataset) == VERIFIED_SUBSET.resolve():
+        for profiles in (catalog, overrides):
+            for name, profile in list(profiles.items()):
+                if re.fullmatch(r"cve-\d{4}-\d+", name):
+                    profiles.setdefault(name + NO_DESCRIPTION_SUFFIX, profile)
+    for name, profile in overrides.items():
+        catalog[name] = {**catalog.get(name, {}), **profile}
     return catalog
 
 

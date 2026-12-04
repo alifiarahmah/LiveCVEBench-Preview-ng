@@ -16,10 +16,13 @@ python scripts/natgen_bench.py docker --discover-only
 ```
 
 Discovery reads task profiles without pulling images or starting containers.
-Without `--dataset`, the runner uses `tasks/LiveCVEBench-verified`. CVE tasks
-use exact, reviewed paths from `affected_files`, and the verified suite loads
-the bundled profiles. Supply additional profiles with `--profiles`. Tasks
-without a reviewed file list report `configuration-needed`.
+Without `--dataset`, the runner uses `tasks/LiveCVEBench-verified`. For the
+verified suite and its supported subset, NatGen transforms only the exact paths
+listed in the bundled catalog's `affected_files`. Use `--profiles` to override
+other settings, such as `rebuild` or `exclude`. Tasks without a catalog file list
+report `configuration-needed`. CVE tasks in other datasets can supply their
+`affected_files` through `--profiles`.
+See the [verified profile catalog](../scripts/verified-profile-catalog.yaml).
 
 Select a task and extract its changes for review.
 
@@ -35,10 +38,10 @@ can still change behavior.
 
 ## Scan the application repository
 
-For non-CVE tasks, use `--repository-source` to attempt all four transformations
-throughout the application repository, including application tests. Set
-`source_roots` to the repository directory inside the image. Paths such as
-`/app` come from the image filesystem.
+For non-CVE tasks outside verified datasets, use `--repository-source` to
+attempt all three transformations throughout the application repository,
+including application tests. Set `source_roots` to the repository directory
+inside the image. Paths such as `/app` come from the image filesystem.
 
 ```yaml
 my-python-task:

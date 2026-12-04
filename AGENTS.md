@@ -184,5 +184,4 @@ fingerprint; resume checkpoints recorded before the edit need a fresh
 `--fixture` needs `examples/natgen-bench/profiles.yaml` and
 `examples/natgen-bench/tasks/`, which are not in this checkout. The verified
 suite loads reviewed NatGen profiles from
-`examples/natgen-bench/verified-checks.yaml` for the first ten tasks; that
-catalog no longer affects grading.
+`scripts/verified-profile-catalog.yaml` to scope transformations.

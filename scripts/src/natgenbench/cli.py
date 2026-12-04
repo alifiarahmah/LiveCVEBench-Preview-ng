@@ -16,7 +16,10 @@ from .report.results import selection_summary
 from .runner import benchmark_environment, execute
 from .docker.cache import CACHE_ROOT
 from .docker.profiles import AFFECTED_FILES_REQUIRED, CVE_TASK_ID, profile_for
-from .tasks import NEEDS_REVIEW, VERIFIED_SUITE, select_tasks
+from .tasks import (
+    CATALOG_AFFECTED_FILES_REQUIRED, NEEDS_REVIEW, VERIFIED_SUITE, is_verified_dataset, merge_task_profile,
+    select_tasks,
+)
 
 
 def run_id():
@@ -34,10 +37,12 @@ def bench(argv=None):
                         help="Run the first ten LiveCVEBench-verified tasks")
     source.add_argument("--dataset", "--dataset-path", dest="dataset", type=Path,
                         help="Terminal-Bench task directory or dataset containing task directories")
-    parser.add_argument("--checks", type=Path, help="YAML catalog of reviewed NatGen profiles extending the built-in one")
-    parser.add_argument("--profiles", type=Path, help="YAML with NatGen settings per task, overriding catalog defaults")
+    parser.add_argument("--checks", type=Path,
+                        help="YAML catalog of task profiles. Verified affected_files come from the bundled catalog")
+    parser.add_argument("--profiles", type=Path,
+                        help="YAML with task overrides. Verified affected_files come from the bundled catalog")
     parser.add_argument("--repository-source", action="store_true",
-                        help="Transform the full application source tree for non-CVE tasks")
+                        help="Transform the full source tree for non-CVE tasks outside verified datasets")
     parser.add_argument("--model", action="append", default=[], metavar="MODEL",
                         help="OpenRouter owner/model, openrouter/owner/model, or built-in alias. "
                              f"Repeat to select multiple (default: {', '.join(MODELS)})")
@@ -81,6 +86,10 @@ def bench(argv=None):
         dataset = VERIFIED_SUITE.resolve()
     else:
         dataset = args.dataset.resolve()
+    verified = is_verified_dataset(dataset)
+    repository_source = args.repository_source or args.fixture
+    if repository_source and verified:
+        parser.error(f"{CATALOG_AFFECTED_FILES_REQUIRED}. Remove --repository-source.")
     profile_file = FIXTURE / "profiles.yaml" if args.fixture else args.profiles
     try:
         profiles = load_mapping(profile_file) if profile_file else {}
@@ -90,7 +99,6 @@ def bench(argv=None):
         )
     except TASK_ERRORS as error:
         parser.error(str(error))
-    repository_source = args.repository_source or args.fixture
     if repository_source and any(CVE_TASK_ID.fullmatch(task.name) for task in tasks):
         parser.error("CVE tasks require reviewed affected_files. Remove --repository-source.")
     missing_targets = []
@@ -100,7 +108,10 @@ def bench(argv=None):
         overrides = profiles.get(task.name, {})
         if not isinstance(overrides, dict):
             parser.error(f"Invalid profile for {task.name}")
-        profile = {**(task.catalog or {}), **overrides}
+        profile = merge_task_profile(task.catalog or {}, overrides, catalog_files_only=verified)
+        if verified and "affected_files" not in profile:
+            task.review_error = CATALOG_AFFECTED_FILES_REQUIRED
+            continue
         if repository_source:
             profile.pop("affected_files", None)
         elif "affected_files" not in profile:

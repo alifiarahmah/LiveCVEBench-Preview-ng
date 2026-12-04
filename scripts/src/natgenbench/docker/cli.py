@@ -9,7 +9,9 @@ import tempfile
 
 import yaml
 
-from ..tasks import task_catalog
+from ..tasks import (
+    CATALOG_AFFECTED_FILES_REQUIRED, VERIFIED_SUITE, is_verified_dataset, merge_task_profile, task_catalog,
+)
 from ..utils.fs import load_mapping, write_json_atomic
 from ..utils.process import CommandFailed, ConfigurationNeeded
 from ..transform import TRANSFORM_NAMES
@@ -22,12 +24,13 @@ ROOT = Path(__file__).resolve().parents[4]
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", type=Path, default=ROOT / "tasks/LiveCVEBench-verified")
+    parser.add_argument("--dataset", type=Path, default=VERIFIED_SUITE)
     parser.add_argument("--task", help="Task directory name; omit to process all tasks")
-    parser.add_argument("--profiles", type=Path, help="YAML file keyed by task directory name")
+    parser.add_argument("--profiles", type=Path,
+                        help="YAML with task overrides. Verified affected_files come from the bundled catalog")
     parser.add_argument(
         "--repository-source", action="store_true",
-        help="Scan configured source_roots for non-CVE tasks and report per-file coverage",
+        help="Scan source_roots for non-CVE tasks outside verified datasets and report per-file coverage",
     )
     parser.add_argument("--output", type=Path, default=ROOT / "runs/natgen")
     modes = parser.add_mutually_exclusive_group()
@@ -48,6 +51,9 @@ def main(argv=None):
     dataset = args.dataset.resolve()
     if not dataset.is_dir():
         parser.error(f"Dataset directory does not exist: {dataset}")
+    verified = is_verified_dataset(dataset)
+    if args.repository_source and verified:
+        parser.error(f"{CATALOG_AFFECTED_FILES_REQUIRED}. Remove --repository-source.")
     tasks = sorted(
         p for p in dataset.iterdir() if p.is_dir() and not p.is_symlink()
         and ((p / "Dockerfile").is_file() or any((p / f).is_file() for f in COMPOSE_FILES))
@@ -73,8 +79,8 @@ def main(argv=None):
     for task in tasks:
         directory = run / task.name if run is not None else None
         result = {"task": task.name, "seed": args.seed, "transformations": args.transform}
-        cve_task = CVE_TASK_ID.fullmatch(task.name) is not None
-        if cve_task:
+        requires_affected_files = verified or CVE_TASK_ID.fullmatch(task.name) is not None
+        if requires_affected_files:
             result.update(scope="affected-files", affected_files=[])
         else:
             result["scope"] = "repository"
@@ -84,14 +90,14 @@ def main(argv=None):
             overrides = profiles.get(task.name, {})
             if not isinstance(overrides, dict):
                 raise ConfigurationNeeded(f"Invalid profile for {task.name}")
-            profile = profile_for({task.name: {**catalog.get(task.name, {}), **overrides}},
-                                  task.name, args.repository_source)
+            profile = merge_task_profile(catalog.get(task.name, {}), overrides, catalog_files_only=verified)
+            profile = profile_for({task.name: profile}, task.name, args.repository_source)
             if args.repository_source:
                 profile.pop("affected_files", None)
             elif "affected_files" in profile:
                 result.update(scope="affected-files", affected_files=profile["affected_files"])
-            elif cve_task:
-                raise ConfigurationNeeded(AFFECTED_FILES_REQUIRED)
+            elif requires_affected_files:
+                raise ConfigurationNeeded(CATALOG_AFFECTED_FILES_REQUIRED if verified else AFFECTED_FILES_REQUIRED)
             plan = describe_task(task, profile)
             # Build argument values may contain credentials. Keep only names in reports.
             result["plan"] = {**plan, **({"args": sorted(plan["args"])} if "args" in plan else {})}

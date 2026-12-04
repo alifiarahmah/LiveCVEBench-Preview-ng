@@ -1,8 +1,8 @@
 # NatGen file profiles for LiveCVEBench-verified. Empty entries await file review.
 # Grading no longer uses this catalog: every task is graded by its own
 # bundled run-tests.sh and tests/ (tests/test_func.py and tests/test_vuln.py).
-# These entries only scope NatGen transforms for the covered tasks, and
-# --profiles overrides them.
+# Verified task runs use affected_files from this catalog.
+# --checks and --profiles can override other profile settings.
 cve-2025-3160:
   profile:
     source_roots: [/app]

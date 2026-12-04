@@ -4,16 +4,18 @@ Use the inventory fixture to check the workflow on Moon before evaluating a
 reviewed repair dataset. The fixture contains a small capacity check bug and
 three functional tests.
 
-From your local checkout, transfer the driver and fixture to the existing
-NatGen installation on Moon.
+From your local checkout, transfer the driver and profile catalog to the
+existing NatGen installation on Moon.
 
 ```bash
-ssh Moon 'mkdir -p ~/LiveCVEBench-Preview/{scripts,examples,docs}'
-scp -r scripts/src scripts/natgen_bench.py \
+ssh Moon 'mkdir -p ~/LiveCVEBench-Preview/{scripts,docs}'
+scp -r scripts/src scripts/natgen_bench.py scripts/verified-profile-catalog.yaml \
   Moon:LiveCVEBench-Preview/scripts/
-scp -r examples/natgen-bench Moon:LiveCVEBench-Preview/examples/
 scp docs/natgen-bench.md Moon:LiveCVEBench-Preview/docs/
 ```
+
+If you have a copy of the inventory fixture, transfer it to
+`examples/natgen-bench/` on Moon before using `--fixture`.
 
 On Moon, use the existing NatGen venv and Linux tree-sitter library. The driver
 looks for `tb` beside the Python that launches it, then in `.venv-tb`. If your
@@ -83,11 +85,13 @@ retry, the runner logs it to `docker.log` and stops. Resume the stopped run with
 grading inputs. Checkpoints created before input fingerprints were recorded
 require a fresh run directory.
 
-For CVE tasks, the benchmark tries all four transformations on the exact paths
-in `affected_files`. These are absolute image paths under `source_roots`. The
-bundled catalog supplies reviewed paths for the first ten verified tasks. Add
-reviewed paths for other tasks with `--profiles` or `--checks`. Repository-wide
-transformation is available for non-CVE tasks.
+For CVE tasks, the benchmark tries block swapping, operand swapping, and
+`for`/`while` conversion on the exact paths in `affected_files`. These are
+absolute image paths under `source_roots`. The verified suite and its supported
+subset use the bundled catalog for their file lists. Other datasets can supply
+file lists through `--profiles` or `--checks`. Repository-wide transformation
+is available for non-CVE tasks outside verified datasets.
+See the [verified profile catalog](../scripts/verified-profile-catalog.yaml).
 
 Use `rebuild` for compiled or bundled code. An optional `smoke` command should
 be a self-contained functional check that can run against each client image.
@@ -118,25 +122,21 @@ Every task is graded by its own bundled tests: the staged `run-tests.sh` runs
 the task's `tests/test_func.py` and `tests/test_vuln.py` (`cve-2025-55741`
 ships `tests/test_outputs.py` instead). Grades cover normal application
 behavior and whether the vulnerability is fixed. A task reports `needs-review`
-when its bundled grading inputs are missing or irregular, or when a CVE has
-no configured `affected_files`.
+when its bundled grading inputs are missing or irregular, or when its verified
+catalog entry has no `affected_files`.
 
-The first-ten example selects the ten configured tasks:
+The dry run reports how many of the first ten tasks have reviewed file lists.
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py --first-ten-verified \
   --model deepseek-v4.1-flash --dry-run
-# Selected: 10. Runnable: 10. Needs review: 0.
-# Maximum trials: 20 (baseline and NatGen)
 ```
 
-The full-suite selection skips CVEs awaiting file review. With the bundled
-catalog, the dry run reports:
+The full-suite selection also skips tasks awaiting file review.
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py --dataset tasks/LiveCVEBench-verified \
   --model deepseek/deepseek-v4.1-flash --dry-run
-# Selected: 183. Runnable: 10. Needs review: 173.
 ```
 
 `--docker-prefix PREFIX` names Docker image repositories and Terminal-Bench run
@@ -144,12 +144,12 @@ IDs after the run's owner, so images and containers are identifiable on a shared
 server. Images become `PREFIX:<task>-<uuid>-<role>`; containers embed it as
 `cve-2025-10116-1-of-1-PREFIX_<model-short>`; omit it to keep the default naming.
 
-To extend the reviewed NatGen profiles without changing Python, use
-`--checks PATH` to load a YAML mapping keyed by task ID. It extends the
-built-in catalog, and entries in the supplied file take precedence. Each
-entry holds a `profile` mapping with NatGen settings such as `source_roots`,
-`affected_files`, and `exclude`. Fields from `--profiles` take precedence
-over those defaults.
+Add or change verified `affected_files` in the bundled catalog. For other
+settings such as `source_roots`, `exclude`, or `rebuild`, pass `--checks PATH`
+with a YAML mapping from task IDs to entries containing a `profile` mapping.
+Settings in `--profiles` take precedence over `--checks` and catalog defaults.
+Both override files ignore `affected_files` for verified tasks.
+See the [verified profile catalog](../scripts/verified-profile-catalog.yaml).
 
 ## Read the results
 
@@ -205,8 +205,7 @@ The first-ten catalog excludes bundled TCPDF sources from the two voting
 applications and bundled `skin/external/` assets from ChurchCRM. These are
 task-specific globs relative to each selected source root. Supply an `exclude`
 list in `--profiles` to override a task's list. The file-level decisions are in
-`coverage.json`. An explicit `--checks` catalog also works on its own when the
-bundled catalog is absent.
+`coverage.json`.
 
 In addition to total preparation time, `time.csv` reports extraction,
 transformation and overlay packaging, derived image build, and smoke validation

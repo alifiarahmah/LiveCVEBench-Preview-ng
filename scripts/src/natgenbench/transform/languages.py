@@ -27,7 +27,6 @@ TRANSFORM_CLASSES = {
     "block_swap": "BlockSwap",
     "operand_swap": "OperandSwap",
     "for_while": "ForWhileTransformer",
-    "var_rename": "VarRenamer",
 }
 TRANSFORM_NAMES = tuple(TRANSFORM_CLASSES)
 
@@ -35,7 +34,6 @@ TRANSFORM_NAMES = tuple(TRANSFORM_CLASSES)
 UNSUPPORTED = {
     "for_while": {"go", "ruby", "php", "c", "cpp"},
     "block_swap": {"c", "cpp", "php"},
-    "var_rename": {"c", "cpp"},
 }
 
 SKIP_DIRS = {

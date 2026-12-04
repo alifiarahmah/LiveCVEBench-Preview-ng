@@ -4,7 +4,7 @@ import os
 import random
 from pathlib import Path
 
-from .edits import comparison_swap, php_local_rename, project_tokens
+from .edits import comparison_swap, project_tokens
 from .languages import (
     MAX_FILE_BYTES, PARSER, SKIP_DIRS, TRANSFORM_CLASSES, TRANSFORM_NAMES, UNSUPPORTED, detect_language,
 )
@@ -15,45 +15,31 @@ def transform_once(language, source, transformer_cls, seed):
     """Build and check one candidate against the original source bytes."""
     import numpy as np
 
+    class_name = transformer_cls.__name__
+    name = next((name for name, registered in TRANSFORM_CLASSES.items() if registered == class_name), None)
+    if name is None or language in UNSUPPORTED.get(name, set()):
+        return None
     rng = random.Random(seed)
     data = source.encode()
     root = source_parser(language).parse_code(data)
-    name = transformer_cls.__name__
-    if language in UNSUPPORTED.get(next((k for k, v in TRANSFORM_CLASSES.items() if v == name), ""), set()):
-        return None
-    if name == "OperandSwap" and language in {"php", "c", "cpp", "python"}:
+    if name == "operand_swap" and language in {"php", "c", "cpp", "python"}:
         candidate = comparison_swap(language, data, root, rng)
-    elif name == "VarRenamer" and language == "php":
-        candidate = php_local_rename(data, root, rng)
     else:
         np.random.seed(seed)
         random.seed(seed)
         transformer = transformer_cls(str(PARSER), language)
-        rename = name == "VarRenamer"
-        tokenize = transformer.tokenizer_function if rename else transformer.final_processor
+        tokenize = transformer.final_processor
         original = tokenize(data, root)
         if isinstance(original, tuple):
             original = original[0]
-        if rename:
-            # The vendor shuffles list(set(names)); sorting first makes the
-            # selection independent of the interpreter's randomized hash seed.
-            names = sorted(set(transformer.extract_var_names(root, data)))
-            rng.shuffle(names)
-            mapping = {}
-            for i, old in enumerate(names[:(len(names) + 4) // 5]):
-                new = f"VAR_{i}"
-                if new.encode() not in data:
-                    mapping[old] = new
-            modified = [word for t in original for word in mapping.get(t, t).split()]
-        else:
-            try:
-                stream, meta = transformer.transform_code(source)
-            except Exception:
-                return None
-            if not meta.get("success"):
-                return None
-            modified = stream.split()
-        candidate = project_tokens(data, root, original, modified, rename=rename)
+        try:
+            stream, meta = transformer.transform_code(source)
+        except Exception:
+            return None
+        if not meta.get("success"):
+            return None
+        modified = stream.split()
+        candidate = project_tokens(data, root, original, modified)
         if candidate is not None:
             # A deletion or insertion at a token boundary can fuse tokens.
             tokens = tokenize(candidate.encode(), source_parser(language).parse_code(candidate))
