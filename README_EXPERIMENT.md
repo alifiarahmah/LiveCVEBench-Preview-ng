@@ -33,3 +33,21 @@ Add `--dry-run` to preview the three tasks and up to six trials without making m
 The benchmark prints its run directory under `runs/natgen-bench/`. Open `time.csv` for timings, `summary.md` for paired results, and `results.csv` for per-task grades. `time.csv` updates as tasks finish. The summary and grades are written when the run exits.
 
 See the [benchmark guide](docs/natgen-bench.md) for advanced options.
+
+## Complete and incomplete descriptions
+
+`tasks/LiveCVEBench-verified-100cve/` contains one original task per CVE. Generate its `-nodescription` siblings in place and run the resulting 200 tasks once per model. Each incomplete instruction gives the same repair request and retains the original session note and test access details where applicable. Regenerating refreshes siblings after a source change and detects local edits to generated tasks.
+
+```bash
+.venv/bin/python scripts/natgen_bench.py descriptions build
+docker build --tag livecvebench/test-tools:1 tools/test-tools
+.venv/bin/tb run --dataset-path tasks/LiveCVEBench-verified-100cve \
+  --agent opencode --agent-kwarg version=2.2.5 --model openrouter/deepseek/deepseek-v4.1-flash \
+  --n-attempts 1 --n-concurrent 1 --no-rebuild --no-cleanup --no-upload-results \
+  --output-path runs/descriptions --run-id deepseek-flash
+.venv/bin/python scripts/natgen_bench.py descriptions report runs/descriptions/deepseek-flash
+```
+
+Both variants resolve to the original task's image tags. The serial run reuses each locally built image, including database images, and starts a separate Compose project per trial. Supply the model provider's credentials in the shell environment.
+
+`summary.md` shows each model's complete and incomplete success rates on CVEs graded in both conditions, the change in percentage points, and the number solved only in each condition. `pairs.csv` records both outcomes for each CVE. To combine models, pass their run directories to `descriptions report` with `--output-dir runs/descriptions/comparison`.

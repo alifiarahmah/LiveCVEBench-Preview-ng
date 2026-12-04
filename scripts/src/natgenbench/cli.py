@@ -162,6 +162,7 @@ def bench(argv=None):
 
 COMMANDS = {
     "bench": "Run OpenCode on baseline and NatGen task images",
+    "descriptions": "Build and report paired Terminal-Bench description tasks",
     "time": "Write time.csv for a run, or compare suite timings",
     "docker": "Apply NatGen to task images or build contexts",
     "transform": "Apply NatGen transformations to a source tree",
@@ -197,6 +198,8 @@ def main(argv=None):
             from .docker.cli import main as command
         elif argv[0] == "transform":
             from .transform.cli import main as command
+        elif argv[0] == "descriptions":
+            from .descriptions import main as command
         else:
             command = bench
         return command(argv[1:])

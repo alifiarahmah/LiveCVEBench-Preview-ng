@@ -10,6 +10,7 @@ import shutil
 
 import yaml
 
+from .config import NO_DESCRIPTION_SUFFIX
 from .utils.fs import load_mapping
 from .utils.process import ConfigurationNeeded
 from .docker.profiles import profile_for
@@ -17,6 +18,7 @@ from .docker.profiles import profile_for
 
 ROOT = Path(__file__).resolve().parents[3]
 VERIFIED_SUITE = ROOT / "tasks/LiveCVEBench-verified"
+VERIFIED_SUBSET = ROOT / "tasks/LiveCVEBench-verified-100cve"
 VERIFIED_CHECKS = ROOT / "examples/natgen-bench/verified-checks.yaml"
 TASK_SPEC = Path("task.yaml")
 TEST_RUNNER = Path("run-tests.sh")
@@ -92,12 +94,16 @@ def discover_tasks(dataset, selected, include, exclude, *, first_ten_verified):
 
 
 def task_catalog(dataset, checks=None):
-    suite = VERIFIED_SUITE.resolve()
+    suite = dataset.parent if (dataset / TASK_SPEC).is_file() else dataset
     catalog = {}
-    if (dataset == suite or dataset.parent == suite) and (checks is None or VERIFIED_CHECKS.exists()):
+    if suite in (VERIFIED_SUITE.resolve(), VERIFIED_SUBSET.resolve()) and (checks is None or VERIFIED_CHECKS.exists()):
         catalog = load_catalog(VERIFIED_CHECKS)
     if checks is not None:
         catalog.update(load_catalog(checks))
+    if suite == VERIFIED_SUBSET.resolve():
+        for name, profile in list(catalog.items()):
+            if re.fullmatch(r"cve-\d{4}-\d+", name):
+                catalog.setdefault(name + NO_DESCRIPTION_SUFFIX, profile)
     return catalog
 
 

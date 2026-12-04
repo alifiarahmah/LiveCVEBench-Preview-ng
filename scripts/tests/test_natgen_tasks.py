@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from natgenbench.tasks import (
     VERIFIED_SUITE, select_tasks, stage_task, stage_transformed,
@@ -38,6 +39,19 @@ class BundledGradingTests(unittest.TestCase):
             (dataset / "run-tests.sh").unlink()
             task, = select_tasks(dataset)
             self.assertEqual(task.review_error, "Task grading requires tests/ and run-tests.sh")
+
+    def test_verified_subset_uses_reviewed_profiles_for_both_descriptions(self):
+        original, = select_tasks(VERIFIED_SUITE, selected=[self.task_name])
+        with TemporaryDirectory() as directory:
+            subset = Path(directory).resolve()
+            for name in (self.task_name, self.task_name + "-nodescription"):
+                shutil.copytree(original.path, subset / name)
+            with patch("natgenbench.tasks.VERIFIED_SUBSET", subset):
+                selected, = select_tasks(subset, include=[self.task_name])
+                incomplete, = select_tasks(subset / (self.task_name + "-nodescription"))
+            self.assertTrue(selected.catalog["affected_files"])
+            self.assertEqual(selected.catalog, original.catalog)
+            self.assertEqual(incomplete.catalog, original.catalog)
 
     def test_staging_rejects_grading_inputs_changed_after_selection(self):
         task, = select_tasks(VERIFIED_SUITE, selected=[self.task_name])

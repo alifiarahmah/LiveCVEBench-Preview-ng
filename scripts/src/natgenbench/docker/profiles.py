@@ -4,6 +4,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 
+from ..config import LEGACY_DESCRIPTION_SUFFIX, NO_DESCRIPTION_SUFFIX
 from ..utils.fs import load_mapping
 from ..utils.process import ConfigurationNeeded
 from ..transform.languages import SKIP_DIRS
@@ -16,7 +17,9 @@ PROFILE_KEYS = {
     "smoke", "affected_files",
 }
 IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9./:@_-]*")
-CVE_TASK_ID = re.compile(r"cve-\d{4}-\d+", re.IGNORECASE)
+CVE_TASK_ID = re.compile(
+    rf"cve-\d{{4}}-\d+(?:{NO_DESCRIPTION_SUFFIX}|{LEGACY_DESCRIPTION_SUFFIX})?", re.IGNORECASE,
+)
 AFFECTED_FILES_REQUIRED = "Set source_roots and reviewed affected_files in the task profile"
 
 
