@@ -1,4 +1,4 @@
-"""Report matched complete/incomplete Terminal-Bench trials."""
+"""Report and export Terminal-Bench description variant grades."""
 
 from collections import Counter
 import csv
@@ -7,6 +7,13 @@ import json
 from ..config import LEGACY_DESCRIPTION_SUFFIX, NO_DESCRIPTION_SUFFIX
 from ..descriptions import CVE
 from .results import ratio
+
+
+VARIANT_SUFFIXES = {
+    "baseline": "",
+    "incomplete": LEGACY_DESCRIPTION_SUFFIX,
+    "nodescription": NO_DESCRIPTION_SUFFIX,
+}
 
 
 def grade(trial):
@@ -20,7 +27,7 @@ def grade(trial):
     return "passed" if trial["is_resolved"] else "failed"
 
 
-def read_pairs(run):
+def read_trials(run):
     metadata = json.loads((run / "run_metadata.json").read_text())
     if not isinstance(metadata, dict):
         raise ValueError(f"{run}: invalid run metadata")
@@ -28,19 +35,14 @@ def read_pairs(run):
     selected = metadata.get("task_ids")
     if not model or not isinstance(selected, list) or not selected or metadata.get("n_attempts") != 1:
         raise ValueError(f"{run}: expected a Terminal-Bench run with selected task IDs and one attempt")
-    cves = set()
-    variants = {}
+    tasks = {}
     for name in selected:
-        if not isinstance(name, str):
+        if not isinstance(name, str) or not (match := CVE.match(name)):
             raise ValueError(f"{run}: unexpected task ID {name!r}")
-        suffix = LEGACY_DESCRIPTION_SUFFIX if name.endswith(LEGACY_DESCRIPTION_SUFFIX) else NO_DESCRIPTION_SUFFIX
-        cve = name.removesuffix(suffix)
-        if not CVE.fullmatch(cve):
+        cve = match.group()
+        if name[len(cve):] not in VARIANT_SUFFIXES.values():
             raise ValueError(f"{run}: unexpected task ID {name!r}")
-        if cve != name and variants.setdefault(cve, name) != name:
-            raise ValueError(f"{run}: multiple description variants for {cve}")
-        cves.add(cve)
-    selected = set(selected)
+        tasks[name] = cve
     path = run / "results.json"
     raw = json.loads(path.read_text()) if path.exists() else {"results": []}
     records = raw.get("results") if isinstance(raw, dict) else None
@@ -51,13 +53,22 @@ def read_pairs(run):
         if not isinstance(trial, dict):
             raise ValueError(f"{path}: invalid trial record")
         name = trial.get("task_id")
-        if name not in selected or name in trials:
+        if not isinstance(name, str) or name not in tasks or name in trials:
             raise ValueError(f"{path}: unexpected or repeated trial {name!r}")
         trials[name] = trial
+    return model, tasks, trials
+
+
+def read_pairs(run):
+    model, tasks, trials = read_trials(run)
+    variants = {}
+    for name, cve in tasks.items():
+        if cve != name and variants.setdefault(cve, name) != name:
+            raise ValueError(f"{run}: multiple description variants for {cve}")
     rows = []
-    for cve in sorted(cves):
+    for cve in sorted(set(tasks.values())):
         full, incomplete = [
-            grade(trials.get(name)) if name in selected else "not selected"
+            grade(trials.get(name)) if name in tasks else "not selected"
             for name in (cve, variants.get(cve))
         ]
         if full not in ("passed", "failed") or incomplete not in ("passed", "failed"):
@@ -68,6 +79,39 @@ def read_pairs(run):
             outcome = "complete only" if full == "passed" else "incomplete only"
         rows.append((model, cve, full, incomplete, outcome))
     return model, rows
+
+
+def write_variant_csv(run, output_dir=None):
+    if not (run / "run_metadata.json").is_file():
+        candidates = [path.parent for path in run.glob("*/run_metadata.json")
+                      if path.with_name("results.json").is_file()]
+        if not candidates:
+            raise ValueError(f"{run}: no Terminal-Bench runs with results.json found")
+        run = max(candidates)
+    if not (run / "results.json").is_file():
+        raise ValueError(f"{run}: missing results.json")
+    _, tasks, trials = read_trials(run)
+    rows = []
+    counts = {variant: Counter() for variant in VARIANT_SUFFIXES}
+    for cve in sorted(set(tasks.values())):
+        row = [cve]
+        for variant, suffix in VARIANT_SUFFIXES.items():
+            task_id = cve + suffix
+            status = grade(trials.get(task_id)) if task_id in tasks else "not selected"
+            counts[variant][status] += 1
+            row.append(status)
+        rows.append(row)
+
+    output = (output_dir or run) / "variant-results.csv"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("cve", *VARIANT_SUFFIXES))
+        writer.writerows(rows)
+        writer.writerow(("total_passed", *(count["passed"] for count in counts.values())))
+        writer.writerow(("total_failed", *(count["failed"] for count in counts.values())))
+        writer.writerow(("total_selected", *(len(rows) - count["not selected"] for count in counts.values())))
+    print(f"Wrote {output} from {run} ({len(rows)} CVEs)")
 
 
 def write_report(runs, output):

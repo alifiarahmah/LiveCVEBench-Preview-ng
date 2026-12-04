@@ -150,10 +150,17 @@ def main(argv=None):
     report = commands.add_parser("report", help="Write summary.md and pairs.csv from Terminal-Bench runs")
     report.add_argument("runs", type=Path, nargs="+", metavar="RUN_DIR")
     report.add_argument("--output-dir", type=Path)
+    export = commands.add_parser("export", help="Write variant-results.csv from a Terminal-Bench run")
+    export.add_argument("run", type=Path, metavar="RUN_DIR",
+                        help="Run directory or parent directory (uses the latest run with results)")
+    export.add_argument("--output-dir", type=Path, help="Defaults to the selected run directory")
     args = parser.parse_args(argv)
     try:
         if args.command == "build":
             build(args.dataset)
+        elif args.command == "export":
+            from .report.descriptions import write_variant_csv
+            write_variant_csv(args.run, args.output_dir)
         else:
             from .report.descriptions import write_report
             if len(args.runs) > 1 and args.output_dir is None:
