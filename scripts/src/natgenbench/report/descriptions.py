@@ -4,14 +4,14 @@ from collections import Counter
 import csv
 import json
 
-from ..config import LEGACY_DESCRIPTION_SUFFIX, NO_DESCRIPTION_SUFFIX
+from ..config import INCOMPLETE_DESCRIPTION_SUFFIX, NO_DESCRIPTION_SUFFIX
 from ..descriptions import CVE
 from .results import ratio
 
 
 VARIANT_SUFFIXES = {
     "baseline": "",
-    "incomplete": LEGACY_DESCRIPTION_SUFFIX,
+    "incomplete": INCOMPLETE_DESCRIPTION_SUFFIX,
     "nodescription": NO_DESCRIPTION_SUFFIX,
 }
 

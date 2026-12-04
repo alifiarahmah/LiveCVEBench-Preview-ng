@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 import yaml
 
-from .config import NO_DESCRIPTION_SUFFIX, ROOT, TASK_ERRORS
+from .config import INCOMPLETE_DESCRIPTION_SUFFIX, NO_DESCRIPTION_SUFFIX, ROOT, TASK_ERRORS
 from .tasks import Task, grading_files
 from .utils.fs import load_mapping
 
@@ -132,14 +132,17 @@ def build(dataset):
             sources = [p for p in entries if CVE.fullmatch(p.name) and p.is_dir() and not p.is_symlink()]
             if not sources:
                 raise ValueError(f"No canonical CVE tasks in {dataset}")
-            allowed = {p.name + suffix for p in sources for suffix in ("", NO_DESCRIPTION_SUFFIX)}
+            allowed = {
+                p.name + suffix for p in sources for suffix in ("", NO_DESCRIPTION_SUFFIX, INCOMPLETE_DESCRIPTION_SUFFIX)
+            }
             for entry in entries:
                 if entry.name not in allowed or entry.is_symlink() or not entry.is_dir():
                     raise ValueError(f"Unexpected entry in Terminal-Bench dataset: {entry}")
+            incomplete = sum(entry.name.endswith(INCOMPLETE_DESCRIPTION_SUFFIX) for entry in entries)
             changed = sum(build_pair(source, Path(scratch)) for source in sources)
         finally:
             os.close(handle)
-    print(f"{dataset}: {len(sources)} pairs, {len(sources) * 2} tasks, {changed} variants written")
+    print(f"{dataset}: {len(sources)} pairs, {len(sources) * 2 + incomplete} tasks, {changed} variants written")
 
 
 def main(argv=None):

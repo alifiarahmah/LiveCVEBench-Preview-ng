@@ -30,8 +30,13 @@ class DescriptionTests(unittest.TestCase):
                              {**spec, "instruction": f"{GENERIC}\n\n{TMUX_NOTE}."})
             client = yaml.safe_load((target / "docker-compose.yaml").read_text())["services"]["client"]
             self.assertEqual(client, {**services["client"], "image": "tb__cve-2025-1000__client"})
+            incomplete = dataset / "cve-2025-1000-incomplete"
+            incomplete.mkdir()
+            prompt = incomplete / "task.yaml"
+            prompt.write_text("instruction: Fix the calculator's security issue.\n")
             build(dataset)
-            self.assertEqual(set(dataset.iterdir()), {target, source})
+            self.assertEqual(set(dataset.iterdir()), {target, source, incomplete})
+            self.assertEqual(prompt.read_text(), "instruction: Fix the calculator's security issue.\n")
             (source / "run-tests.sh").write_text("pytest -rA tests\n")
             build(dataset)
             self.assertEqual((target / "run-tests.sh").read_bytes(), (source / "run-tests.sh").read_bytes())
