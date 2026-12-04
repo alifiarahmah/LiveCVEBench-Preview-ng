@@ -8,7 +8,7 @@ from ..utils.process import ConfigurationNeeded
 from .profiles import COMPOSE_FILES, describe_task, local_path, profile_for
 from .. import layout
 from ..config import LOG_MOUNTS, RUNTIME_FIELDS
-from ..tasks import verify_task_inputs
+from ..tasks import TEST_RUNNER, TESTS, verify_task_inputs
 
 
 def compose_file(task, value, files, *, directory=False):
@@ -16,6 +16,8 @@ def compose_file(task, value, files, *, directory=False):
     relative = Path(value)
     if relative.is_absolute() or relative == Path(".") or ".." in relative.parts or task.path / relative != path:
         raise ConfigurationNeeded(f"Compose input must be a relative regular path inside the task: {value}")
+    if relative == TEST_RUNNER or relative == TESTS or TESTS in relative.parents:
+        raise ConfigurationNeeded(f"Keep grading inputs out of Compose runtime inputs: {value}")
     if path.is_file():
         files.add(relative)
     elif directory and path.is_dir():

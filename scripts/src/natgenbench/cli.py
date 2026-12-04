@@ -15,6 +15,7 @@ from .config import (
 from .report.results import selection_summary
 from .runner import benchmark_environment, execute
 from .docker.cache import CACHE_ROOT
+from .docker.preflight import missing_modules
 from .docker.profiles import AFFECTED_FILES_REQUIRED, CVE_TASK_ID, profile_for
 from .tasks import (
     CATALOG_AFFECTED_FILES_REQUIRED, NEEDS_REVIEW, VERIFIED_SUITE, is_verified_dataset, merge_task_profile,
@@ -131,15 +132,28 @@ def bench(argv=None):
         print(f"Dataset: {dataset}")
         print(selection_summary(tasks))
         print(f"NatGen scope: {'repository' if repository_source else 'affected files'}")
+        natgen_runnable = 0
         for task in tasks:
-            status = f"{NEEDS_REVIEW} ({task.review_error})" if task.review_error else "runnable"
+            if task.review_error:
+                print(f"  {task.name}: {NEEDS_REVIEW} ({task.review_error})")
+                continue
+            status = "runnable"
+            affected_files = profiles.get(task.name, {}).get("affected_files")
+            missing = missing_modules(task.path) if affected_files else []
+            if missing:
+                status += " (NatGen preflight needs " + ", ".join(f"tests/{name}" for name in missing) + ")"
+            else:
+                natgen_runnable += 1
             print(f"  {task.name}: {status}")
         print(f"Agent: OpenCode {OPENCODE_VERSION}")
         print(f"Models: {', '.join(model_id(model) for model in models)}")
         print(GRADING_NOTE)
-        stages = 1 if (args.skip_baseline or args.reuse_baseline) else 2
-        stages_label = "NatGen" if stages == 1 else "baseline and NatGen"
-        print(f"Maximum trials: {stages * len(models) * len(runnable)} ({stages_label})")
+        if any(profiles.get(task.name, {}).get("affected_files") for task in runnable):
+            print("NatGen preflight requires every functional case to pass and every security case to fail an assertion.")
+        run_baseline = not (args.skip_baseline or args.reuse_baseline)
+        baseline_runnable = len(runnable) if run_baseline else 0
+        stages_label = "baseline and NatGen" if run_baseline else "NatGen"
+        print(f"Maximum trials: {(baseline_runnable + natgen_runnable) * len(models)} ({stages_label})")
         return 0
 
     tb, api_key = benchmark_environment(parser, args.tb) if runnable else (None, "")

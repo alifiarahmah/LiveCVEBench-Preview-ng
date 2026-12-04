@@ -20,6 +20,7 @@ from .config import (
 from .docker import cache
 from .docker.compose import prepare_task
 from .docker.images import docker_down, docker_health, ensure_test_tools, task_image_scope, write_task_state
+from .docker.preflight import missing_modules, validate_image
 from .docker.transform import transform_task
 from .transform import PARSER, natgen
 from .report.results import preparation_status, read_results, write_reports
@@ -161,22 +162,35 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
             shutil.rmtree(directory)
         directory.mkdir(parents=True)
         manifest = directory / "manifest.json"
-        task.transform = transform_task(task, profiles, directory, reserve_image, fixture=fixture, cache_root=cache_root)
+        affected_files = profiles.get(task.name, {}).get("affected_files")
+        missing = missing_modules(baseline_ds / task.name) if affected_files else []
+        if missing:
+            task.transform = {
+                "scope": "affected-files", "status": "preflight-needs-review",
+                "reason": "NatGen preflight needs " + ", ".join(f"tests/{name}" for name in missing),
+            }
+        else:
+            task.transform = transform_task(task, profiles, directory, reserve_image, fixture=fixture, cache_root=cache_root)
         preparation = {"started_at": preparation_started, "models": [model_id(model) for model in transformed]}
         task.transform["preparation_timing"] = preparation
-        transform_reason = task.transform.get("reason", "")
-        if task.transform["status"] in COMPARISONS and not docker_down(transform_reason):
+        try:
+            if task.transform["status"] in COMPARISONS:
+                if natgen_ds.exists():
+                    shutil.rmtree(natgen_ds)
+                try:
+                    stage_transformed(task, baseline_ds, natgen_ds)
+                except TASK_ERRORS as error:
+                    task.transform.update(status="staging-failed", reason=str(error))
+                else:
+                    if task.transform.get("scope") == "affected-files":
+                        validate_image(natgen_ds / task.name, directory, task.transform, test_timeout_sec)
+        finally:
+            preparation["ended_at"] = datetime.now(timezone.utc).isoformat()
             write_json_atomic(manifest, task.transform)
-            if natgen_ds.exists():
-                shutil.rmtree(natgen_ds)
-            try:
-                stage_transformed(task, baseline_ds, natgen_ds)
-            except TASK_ERRORS as error:
-                task.transform.update(status="staging-failed", reason=str(error))
 
-        preparation["ended_at"] = datetime.now(timezone.utc).isoformat()
-        write_json_atomic(manifest, task.transform)
-        print(f"{task.name}: {task.transform['status']}. Manifest: {manifest}", flush=True)
+        transform_reason = task.transform.get("reason", "")
+        print(f"{task.name}: {task.transform['status']}. "
+              f"{transform_reason + ' ' if transform_reason else ''}Manifest: {manifest}", flush=True)
         if docker_down(transform_reason):
             raise ConfigurationNeeded(f"Docker became unavailable: {transform_reason}")
         if task.transform["status"] in COMPARISONS:
@@ -333,6 +347,11 @@ def checkpoint_complete(record, models, do_baseline):
     status = transform.get("status") if isinstance(transform, dict) else None
     if status not in COMPARISONS and status != "unchanged":
         return False
+    if status in COMPARISONS and transform.get("scope") == "affected-files":
+        evidence = transform.get("preflight")
+        if (not isinstance(evidence, dict) or evidence.get("status") != "passed"
+                or not transform.get("image_id") or evidence.get("image_id") != transform["image_id"]):
+            return False
     required = []
     if do_baseline:
         required.append("baseline")

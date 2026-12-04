@@ -139,6 +139,20 @@ The full-suite selection also skips tasks awaiting file review.
   --model deepseek/deepseek-v4.1-flash --dry-run
 ```
 
+For affected-file variants, the benchmark runs the staged `run-tests.sh` before
+OpenCode. Every collected case in `test_func.py` must pass and every collected
+case in `test_vuln.py` must fail an assertion. Both modules must collect cases.
+Skipped cases, test errors, and timeouts block the NatGen trial. Tasks with a
+combined grader can still receive their baseline grade and need review for NatGen.
+
+Preflight uses a disposable Compose project with private volumes, logs, and
+networks. It starts the task services without published ports or internet access,
+copies the grader into a running container and removes the project and its
+volumes before the agent starts. The NatGen trial uses the checked image ID in
+a fresh project. Terminal-Bench copies the bundled tests into that project
+after OpenCode finishes. Preflight results are in `manifest.json` and the host
+log is `natgen/<task-id>/preflight.log`.
+
 `--docker-prefix PREFIX` names Docker image repositories and Terminal-Bench run
 IDs after the run's owner, so images and containers are identifiable on a shared
 server. Images become `PREFIX:<task>-<uuid>-<role>`; containers embed it as
@@ -170,8 +184,8 @@ scp Moon:LiveCVEBench-Preview/runs/natgen-bench/RUN_ID/results.csv .
 
 `summary.md` and the `comparison` column in `results.csv` identify each
 task/model pair as `validated`, `unverified`, `skipped`, or `needs-review`.
-A derived image
-built without a smoke check runs in the unverified group. Each paired rate
+A derived image from a repository-wide transformation runs in the unverified
+group when its profile has no smoke check. Each paired rate
 uses tasks graded in both stages for that model, including failed tests.
 If the affected files yield no edit, the task contributes a baseline grade and
 appears as skipped in the paired results. Its `coverage.json` records the
@@ -214,16 +228,16 @@ the four avoided phases. The total preparation time still includes lookup,
 artifact restoration, and staging. Each run's manifest records the underlying
 unrounded measurements.
 
-The benchmark retains variants accepted by its configured validator on the local
-Docker engine under `natgen-cache:<key>`, with evidence in
+The benchmark retains variants accepted by the profile's smoke check on the
+local Docker engine under `natgen-cache:<key>`, with evidence in
 `runs/natgen-bench/.variant-cache/`. Reuse requires a matching runnable baseline
 image digest, platform, transformation implementation, settings, and validation
 inputs. Missing images and damaged evidence cause a rebuild. Each fresh run
 performs its own TB trials. Use a fresh `--run-dir` and `--no-variant-cache` for
-a cold measurement. Variants with status `built-unverified` still follow the
-normal trial policy and are never published to the cache.
+a cold measurement. Variants built without a smoke check are outside this cache.
 
-Resuming verifies the transformation recipe and baseline image before accepting
-the saved grades. For checkpoints created before recipe fingerprints were
-recorded, choose a fresh run directory. Their timing reports remain readable
-with the `time` subcommand.
+Affected-file images go through preflight on every new run, including cache
+hits. Resuming verifies the transformation recipe, baseline image, and the
+preflight evidence for the saved NatGen image before accepting those grades.
+Older checkpoints without matching evidence require a fresh run directory.
+Their timing reports remain readable with the `time` subcommand.

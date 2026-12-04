@@ -184,5 +184,6 @@ def stage_transformed(task, baseline_dataset, transformed_dataset):
     shutil.copytree(baseline_dataset / task.name, target)
     path = target / COMPOSE
     compose = load_mapping(path)
-    compose["services"]["client"]["image"] = task.transform["image"]
+    image_key = "image_id" if task.transform.get("scope") == "affected-files" else "image"
+    compose["services"]["client"]["image"] = task.transform[image_key]
     path.write_text(yaml.safe_dump(compose, sort_keys=False), encoding="utf-8")

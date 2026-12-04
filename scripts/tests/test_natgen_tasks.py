@@ -13,6 +13,7 @@ from natgenbench.docker import cli as docker_cli
 from natgenbench.tasks import (
     VERIFIED_SUITE, select_tasks, stage_task, stage_transformed,
 )
+from natgenbench.utils.fs import load_mapping
 
 
 class BundledGradingTests(unittest.TestCase):
@@ -26,12 +27,14 @@ class BundledGradingTests(unittest.TestCase):
     def test_bundled_tests_are_staged_verbatim_for_both_variants(self):
         task, = select_tasks(VERIFIED_SUITE, selected=[self.task_name])
         self.assertEqual(task.review_error, "")
-        task.transform = {"image": "natgen"}
+        task.transform = {"scope": "affected-files", "image": "natgen", "image_id": "sha256:fixture"}
         with TemporaryDirectory() as directory:
             baseline = Path(directory) / "baseline"
             natgen = Path(directory) / "natgen"
             stage_task(task, baseline, {"services": {"client": {"image": "baseline"}}}, set())
             stage_transformed(task, baseline, natgen)
+            compose = load_mapping(natgen / task.name / "docker-compose.yaml")
+            self.assertEqual(compose["services"]["client"]["image"], task.transform["image_id"])
             for dataset in (baseline, natgen):
                 staged = dataset / self.task_name
                 for name in ("task.yaml", "run-tests.sh", "tests/test_func.py", "tests/test_vuln.py", "tests/conftest.py"):
