@@ -36,7 +36,7 @@ docs/                        # natgen-bench.md, natgen-docker.md, natgen-go-fix.
 ## Running the benchmark
 
 `scripts/natgen_bench.py` is the single entry point. Without a subcommand the
-bench options apply, so every command in `README_EXPERIMENT.md` keeps working.
+bench options apply, so every command in `scripts/README.md` keeps working.
 
 ```bash
 .venv/bin/python scripts/natgen_bench.py help          # list commands
