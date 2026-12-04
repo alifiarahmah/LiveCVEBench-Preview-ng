@@ -3,7 +3,6 @@ from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from signal import SIGINT
-from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import call, patch
@@ -19,7 +18,7 @@ class RunnerTests(unittest.TestCase):
         self.run = Path(self.enterContext(TemporaryDirectory()))
         self.task = Task(self.run / "inventory", grading_fingerprint="inventory")
         self.model = next(iter(MODELS))
-        self.enterContext(redirect_stdout(StringIO()))
+        self.stdout = self.enterContext(redirect_stdout(StringIO()))
         self.stderr = self.enterContext(redirect_stderr(StringIO()))
         self.enterContext(patch.object(runner, "docker_health"))
         self.enterContext(patch.object(runner, "ensure_test_tools"))
@@ -121,7 +120,7 @@ class RunnerTests(unittest.TestCase):
     def test_custom_models_have_distinct_trials_and_timings(self):
         models = ["openrouter/example/shared:free", "openrouter/another/shared:free"]
 
-        def complete_trial(command, **kwargs):
+        def complete_trial(command, log, **kwargs):
             model = command[command.index("--model") + 1]
             output = Path(command[command.index("--output-path") + 1])
             directory = output / command[command.index("--run-id") + 1]
@@ -133,16 +132,22 @@ class RunnerTests(unittest.TestCase):
                 "start_time": "2026-01-01T00:00:00+00:00",
                 "end_time": f"2026-01-01T00:00:0{models.index(model) + 1}+00:00",
             })
-            return CompletedProcess(command, 0)
+            return 0
 
         args = ["--dataset", str(self.task.path), "--run-dir", str(self.run), "--repository-source",
                 "--docker-prefix", "test", "--model", models[0].removeprefix("openrouter/"),
                 "--model", models[0], "--model", models[1]]
         with patch.object(cli, "select_tasks", return_value=[self.task]), patch.object(
             cli, "benchmark_environment", return_value=(Path("tb"), "")
-        ), patch.object(runner.subprocess, "run", side_effect=complete_trial) as subprocess_run:
+        ), patch.object(runner, "stream_command", side_effect=complete_trial) as stream:
             self.assertEqual(cli.main(args), 0)
-        self.assertEqual(subprocess_run.call_count, 4)
+        self.assertEqual(stream.call_count, 4)
+        for model in models:
+            for stage in ("baseline", "natgen"):
+                self.assertIn(f"{self.task.name} · {stage} · {model}", self.stdout.getvalue())
+        self.assertNotIn("missing or errored", self.stdout.getvalue())
+        self.assertNotIn("# Baseline vs. NatGen", self.stdout.getvalue())
+        self.assertIn("# Baseline vs. NatGen", layout.summary(self.run).read_text())
         with layout.results_csv(self.run).open(newline="") as report:
             rows = list(csv.DictReader(report))
         self.assertEqual([row["model"] for row in rows], models)
@@ -151,6 +156,16 @@ class RunnerTests(unittest.TestCase):
             timings = {row["model"]: row for row in csv.DictReader(report) if row["task"] == self.task.name}
         self.assertEqual([timings[model]["baseline_tb"] for model in models], ["0:00:01", "0:00:02"])
         self.assertEqual([timings[model]["natgen_tb"] for model in models], ["0:00:01", "0:00:02"])
+
+    def test_skipped_run_prints_review_reason_and_report_path(self):
+        self.task.review_error = "Missing grading inputs"
+        with patch.object(cli, "select_tasks", return_value=[self.task]):
+            code = cli.main(["--dataset", str(self.run), "--run-dir", str(self.run), "--skip-baseline"])
+        self.assertEqual(code, 1)
+        self.assertIn("inventory: Missing grading inputs", self.stderr.getvalue())
+        self.assertIn(str(layout.summary(self.run)), self.stdout.getvalue())
+        self.assertNotIn("# NatGen only", self.stdout.getvalue())
+        self.assertIn("# NatGen only", layout.summary(self.run).read_text())
 
     def test_interrupt_reports_active_trial_and_keeps_pending_trials_distinct(self):
         cases = (("baseline", "Baseline", None), ("baseline", "Baseline", -SIGINT), ("natgen", "NatGen", 130))
@@ -162,7 +177,7 @@ class RunnerTests(unittest.TestCase):
                     with patch.object(cli, "select_tasks", return_value=[task]), patch.object(
                         cli, "benchmark_environment", return_value=(Path("tb"), "")
                     ), patch.object(
-                        runner.subprocess, "run", return_value=CompletedProcess(["tb"], returncode),
+                        runner, "stream_command", return_value=returncode,
                         side_effect=KeyboardInterrupt if returncode is None else None,
                     ) as subprocess_run:
                         args = ["--dataset", str(task.path), "--run-dir", str(run), "--repository-source"]

@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 from .utils.fs import write_json_atomic
-from .utils.process import ConfigurationNeeded
+from .utils.process import ConfigurationNeeded, stream_command
 from . import layout, timing
 from .config import (
     COMPARISONS, COMPLETED, DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, MODELS,
@@ -33,7 +33,7 @@ class BenchRun:
     error: str = ""
 
 
-def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_ids,
+def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_ids, live_output=False,
               agent_timeout_sec=DEFAULT_AGENT_TIMEOUT_SEC, test_timeout_sec=DEFAULT_TEST_TIMEOUT_SEC):
     tasks = set(task_ids)
     if not tasks:
@@ -42,7 +42,10 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
 
     raw = output_dir / run_id / "results.json"
     console_log = output_dir / f"{run_id}.log"
-    print(f"{stage} {model}: evaluating {len(tasks)} task(s). Log: {console_log}", flush=True)
+    if live_output:
+        print(f"\n{', '.join(sorted(tasks))} · {stage} · {model}", flush=True)
+    else:
+        print(f"{stage} {model}: evaluating {len(tasks)} task(s). Log: {console_log}", flush=True)
     command = [
         str(tb), "run", "--dataset-path", str(dataset),
         "--agent", "opencode",
@@ -55,14 +58,15 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
     for task_id in sorted(tasks):
         command.extend(("--task-id", task_id))
     try:
-        with console_log.open("w", encoding="utf-8") as log:
-            process = subprocess.run(
-                command, stdout=log, stderr=subprocess.STDOUT, check=False,
-                env={**os.environ, "OPENROUTER_API_KEY": api_key},
-            )
-        if process.returncode in (-SIGINT, 128 + SIGINT):
+        env = {**os.environ, "OPENROUTER_API_KEY": api_key}
+        with console_log.open("wb") as log:
+            if live_output:
+                returncode = stream_command(command, log, env=env)
+            else:
+                returncode = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=env).returncode
+        if returncode in (-SIGINT, 128 + SIGINT):
             raise KeyboardInterrupt
-        error = f"Terminal-Bench exited {process.returncode}" if process.returncode else ""
+        error = f"Terminal-Bench exited {returncode}" if returncode else ""
         if raw.is_file():
             results = read_results(raw, tasks)
         else:
@@ -72,10 +76,11 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
         error = str(exc)
         results = dict.fromkeys(sorted(tasks), "missing_result")
 
-    passed = sum(status == "passed" for status in results.values())
     completed = sum(status in COMPLETED for status in results.values())
-    print(f"{stage} {model}: {passed}/{completed} resolved, {len(tasks) - completed} missing or errored", flush=True)
-    print(f"  Results: {raw}" if raw.is_file() else f"  Results unavailable. See: {console_log}", flush=True)
+    if not live_output or completed < len(tasks) or error:
+        passed = sum(status == "passed" for status in results.values())
+        print(f"{stage} {model}: {passed}/{completed} resolved, {len(tasks) - completed} missing or errored", flush=True)
+        print(f"  Results: {raw}" if raw.is_file() else f"  Results unavailable. See: {console_log}", flush=True)
     if error:
         print(f"  Run issue: {error}", flush=True)
     return BenchRun(results, raw if raw.is_file() else None, error)
@@ -89,7 +94,7 @@ def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix="", *, age
         try:
             result = benchmark(
                 tb, stage, model, stage_dir, stage_dir, api_key,
-                run_id=trial_run_id(model, docker_prefix), task_ids=[task.name],
+                run_id=trial_run_id(model, docker_prefix), task_ids=[task.name], live_output=True,
                 agent_timeout_sec=agent_timeout_sec, test_timeout_sec=test_timeout_sec,
             )
         except KeyboardInterrupt:
@@ -221,7 +226,8 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
 
     try:
         if not runnable:
-            print("No runnable tasks. Review the task reasons in the report.", file=sys.stderr, flush=True)
+            for task in tasks:
+                print(f"{task.name}: {task.review_error}", file=sys.stderr, flush=True)
             return 1
         for directory in ("preparation", "natgen"):
             (run / directory).mkdir(parents=True, exist_ok=True)

@@ -133,7 +133,7 @@ def write_natgen_only_report(run, tasks, transformed, models=MODELS, *, interrup
         writer.writerows(rows)
     summary = "\n".join(lines) + "\n"
     layout.summary(run).write_text(summary, encoding="utf-8")
-    print(f"\n{summary}\nSummary: {layout.summary(run)}\nCSV: {layout.results_csv(run)}", flush=True)
+    print(f"Summary: {layout.summary(run)}\nCSV: {layout.results_csv(run)}", flush=True)
 
 
 def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=False, *, interrupted=False):
@@ -216,4 +216,4 @@ def write_reports(run, tasks, baseline, transformed, models=MODELS, natgen_only=
         writer.writerows(rows)
     summary = "\n".join(lines) + "\n"
     layout.summary(run).write_text(summary, encoding="utf-8")
-    print(f"\n{summary}\nSummary: {layout.summary(run)}\nCSV: {layout.results_csv(run)}", flush=True)
+    print(f"Summary: {layout.summary(run)}\nCSV: {layout.results_csv(run)}", flush=True)
