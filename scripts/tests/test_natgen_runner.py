@@ -95,6 +95,49 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(row["comparison"], "skipped")
         self.assertEqual(row["natgen_status"], "unchanged")
 
+    def test_cached_affected_variant_requires_preflight_before_trial(self):
+        image = "sha256:fixture"
+        transform = {"scope": "affected-files", "status": "built-unverified", "image_id": image, "variant_cache": "hit"}
+        profiles = {self.task.name: {"affected_files": ["/app/main.py"]}}
+        events = []
+
+        def validate(staged, directory, report, timeout):
+            events.append("preflight")
+            report.update(status="validated", preflight={"status": "passed", "image_id": image})
+
+        def trial(tb, stage, *args, **kwargs):
+            events.append(stage)
+            return runner.BenchRun({self.task.name: "passed"})
+
+        with patch.object(runner, "transform_task", return_value=transform), patch.object(
+            runner, "missing_modules", return_value=[]
+        ), patch.object(runner, "validate_image", side_effect=validate), patch.object(runner, "benchmark", side_effect=trial):
+            self.assertEqual(runner.execute(None, [self.task], profiles, self.run, "", models=[self.model]), 0)
+        self.assertEqual(events, ["baseline", "preflight", "natgen"])
+        record = runner.load_done(layout.checkpoint(self.run, self.task.name))
+        record["transform"]["preflight"]["image_id"] = "sha256:other"
+        self.assertFalse(runner.checkpoint_complete(record, [self.model], True))
+
+    def test_rejected_variant_keeps_baseline_and_skips_natgen(self):
+        transform = {"scope": "affected-files", "status": "built-unverified", "image_id": "sha256:fixture"}
+        profiles = {self.task.name: {"affected_files": ["/app/main.py"]}}
+
+        def reject(staged, directory, report, timeout):
+            report.update(status="preflight-failed", reason="Unexpected grader outcome")
+
+        with patch.object(runner, "transform_task", return_value=transform), patch.object(
+            runner, "missing_modules", return_value=[]
+        ), patch.object(runner, "validate_image", side_effect=reject), patch.object(
+            runner, "benchmark", return_value=runner.BenchRun({self.task.name: "passed"})
+        ) as trial:
+            self.assertEqual(runner.execute(None, [self.task], profiles, self.run, "", models=[self.model]), 1)
+        trial.assert_called_once()
+        self.assertEqual(trial.call_args.args[1], "baseline")
+        self.assertFalse(layout.checkpoint(self.run, self.task.name).exists())
+        with layout.results_csv(self.run).open(newline="") as report:
+            row, = csv.DictReader(report)
+        self.assertEqual((row["baseline"], row["natgen"], row["natgen_status"]), ("passed", "not_run", "preflight-failed"))
+
     def test_affected_configuration_error_is_retryable(self):
         with patch.object(runner, "transform_task", return_value={
             "scope": "affected-files", "status": "configuration-needed", "reason": "Missing affected file",
