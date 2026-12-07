@@ -30,7 +30,7 @@ def run_id():
 def bench(argv=None):
     parser = argparse.ArgumentParser(
         prog="natgen_bench.py", description=__doc__,
-        epilog="Other commands: time, docker, transform. Run 'natgen_bench.py help' for details.",
+        epilog="Other commands: time, docker, flatten, transform. Run 'natgen_bench.py help' for details.",
     )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--fixture", action="store_true", help="Run the included harmless inventory task")
@@ -190,6 +190,7 @@ COMMANDS = {
     "descriptions": "Build and report paired Terminal-Bench description tasks",
     "time": "Write time.csv for a run, or compare suite timings",
     "docker": "Apply NatGen to task images or build contexts",
+    "flatten": "Flatten a local Linux Docker image into one filesystem layer",
     "transform": "Apply NatGen transformations to a source tree",
 }
 
@@ -221,6 +222,8 @@ def main(argv=None):
             from .timing import main as command
         elif argv[0] == "docker":
             from .docker.cli import main as command
+        elif argv[0] == "flatten":
+            from .docker.flatten import main as command
         elif argv[0] == "transform":
             from .transform.cli import main as command
         elif argv[0] == "descriptions":

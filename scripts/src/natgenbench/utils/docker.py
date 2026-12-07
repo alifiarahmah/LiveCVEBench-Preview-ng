@@ -52,12 +52,13 @@ def pin_image(plan, tag, log, *, platform, pull_policy):
 
 
 @contextmanager
-def managed_container(docker, image, entrypoint="/bin/true", argv=()):
+def managed_container(docker, image, entrypoint="/bin/true", argv=(), *, platform=None):
     """Create a locked-down container and always remove it afterwards."""
     name = f"natgen-{uuid.uuid4().hex}"
+    platform_flags = ["--platform", platform] if platform else []
     docker(
         "create", "--name", name, "--network", "none", "--cap-drop", "ALL",
-        "--security-opt", "no-new-privileges", "--entrypoint", entrypoint, image, *argv,
+        "--security-opt", "no-new-privileges", *platform_flags, "--entrypoint", entrypoint, image, *argv,
     )
     try:
         yield name

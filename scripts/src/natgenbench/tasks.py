@@ -10,7 +10,7 @@ import shutil
 
 import yaml
 
-from .config import NO_DESCRIPTION_SUFFIX
+from .config import INCOMPLETE_DESCRIPTION_SUFFIX, NO_DESCRIPTION_SUFFIX
 from .utils.fs import load_mapping
 from .utils.process import ConfigurationNeeded
 from .docker.profiles import profile_for
@@ -19,6 +19,7 @@ from .docker.profiles import profile_for
 ROOT = Path(__file__).resolve().parents[3]
 VERIFIED_SUITE = ROOT / "tasks/LiveCVEBench-verified"
 VERIFIED_SUBSET = ROOT / "tasks/LiveCVEBench-verified-100cve"
+VERIFIED_EIGHT = ROOT / "tasks/LiveCVEBench-verified-8cve"
 VERIFIED_PROFILE_CATALOG = ROOT / "scripts/verified-profile-catalog.yaml"
 CATALOG_AFFECTED_FILES_REQUIRED = "Set reviewed affected_files in scripts/verified-profile-catalog.yaml"
 TASK_SPEC = Path("task.yaml")
@@ -107,18 +108,19 @@ def dataset_suite(dataset):
 
 
 def is_verified_dataset(dataset):
-    return dataset_suite(dataset) in (VERIFIED_SUITE.resolve(), VERIFIED_SUBSET.resolve())
+    return dataset_suite(dataset) in (VERIFIED_SUITE.resolve(), VERIFIED_SUBSET.resolve(), VERIFIED_EIGHT.resolve())
 
 
 def task_catalog(dataset, checks=None):
     verified = is_verified_dataset(dataset)
     catalog = load_catalog(VERIFIED_PROFILE_CATALOG) if verified else {}
     overrides = load_catalog(checks, catalog_files_only=verified) if checks is not None else {}
-    if dataset_suite(dataset) == VERIFIED_SUBSET.resolve():
+    if dataset_suite(dataset) in (VERIFIED_SUBSET.resolve(), VERIFIED_EIGHT.resolve()):
         for profiles in (catalog, overrides):
             for name, profile in list(profiles.items()):
                 if re.fullmatch(r"cve-\d{4}-\d+", name):
                     profiles.setdefault(name + NO_DESCRIPTION_SUFFIX, profile)
+                    profiles.setdefault(name + INCOMPLETE_DESCRIPTION_SUFFIX, profile)
     for name, profile in overrides.items():
         catalog[name] = {**catalog.get(name, {}), **profile}
     return catalog

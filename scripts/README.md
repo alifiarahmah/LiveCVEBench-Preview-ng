@@ -47,6 +47,30 @@ The benchmark prints its run directory under `runs/natgen-bench/`. Open `time.cs
 
 See the [benchmark guide](../docs/natgen-bench.md) for advanced options.
 
+## Flatten a local Docker image
+
+```bash
+.venv/bin/python scripts/natgen_bench.py flatten local-example:source local-example:flat
+```
+
+Use an explicit target tag that is free locally. For a locally cached multi-platform image, use
+`--platform linux/amd64` or the desired platform. The command verifies the runtime image
+configuration, platform, and single filesystem layer before assigning the target tag. It prints
+the image ID, layer digest, platform, size, and declared volume paths as JSON. Use `--log PATH` to
+retain a Docker command log. The flattened image records its own creation time and has no build history.
+
+The command works from a fresh, never-started container. The resulting image includes the
+underlying image files at declared volume paths. Live volume contents, bind mounts, and
+container writes are outside the image. Existing files and runtime labels are preserved.
+
+Run the Docker integration tests with a local BusyBox image.
+
+```bash
+docker pull busybox:1.37.0
+NATGEN_FLATTEN_FIXTURE=busybox:1.37.0 PYTHONPATH=scripts/src \
+  .venv/bin/python -m unittest discover -s scripts/tests -p test_flatten.py
+```
+
 ## Task description variants
 
 `tasks/LiveCVEBench-verified-100cve/` contains one original task per CVE. The generator creates `-nodescription` siblings with a generic repair request and retains session notes and test access details where applicable. Regenerating refreshes siblings after a source change and detects local edits to generated tasks. The resulting dataset has 200 tasks.
