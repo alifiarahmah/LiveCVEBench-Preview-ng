@@ -39,13 +39,12 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--transform", action="append", choices=TRANSFORM_NAMES,
-        help="Repeat to select transforms; defaults to all in repository mode and operand_swap otherwise",
+        help="Repeat to select transforms; defaults to all five rewrite families",
     )
     parser.add_argument("--build-timeout", type=int, default=1800, metavar="SECONDS")
     parser.add_argument("--smoke-timeout", type=int, default=60, metavar="SECONDS")
     args = parser.parse_args(argv)
-    defaults = TRANSFORM_NAMES if args.repository_source else ("operand_swap",)
-    args.transform = list(dict.fromkeys(args.transform or defaults))
+    args.transform = list(dict.fromkeys(args.transform or TRANSFORM_NAMES))
     if not 0 <= args.seed <= 2**32 - 1 or min(args.build_timeout, args.smoke_timeout) < 1:
         parser.error("Seed must be an unsigned 32-bit integer and timeouts must be positive")
     dataset = args.dataset.resolve()

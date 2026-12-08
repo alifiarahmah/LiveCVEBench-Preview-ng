@@ -60,7 +60,7 @@ class SourceTests(unittest.TestCase):
             self.assertCountEqual([f"/{member.name}" for member in overlay], targets)
         self.assertNotIn("neighbor.php", (directory / "changes.diff").read_text())
 
-    def test_unavailable_affected_files_stop_the_scope(self):
+    def test_unavailable_affected_files_block_build_and_keep_other_evidence(self):
         present = "/app/repair.php"
         missing = "/app/missing.php"
         excluded = "/app/vendor/other.php"
@@ -69,11 +69,11 @@ class SourceTests(unittest.TestCase):
         })
         self.assertEqual(result["status"], "configuration-needed")
         self.assertEqual(coverage[missing]["reason"], "missing_affected_file")
-        self.assertEqual(coverage[excluded]["reason"], "default_exclusion")
-        self.assertEqual(coverage[present]["reason"], "affected_scope_configuration")
-        self.assertFalse((directory / "build").exists())
+        self.assertEqual(coverage[excluded]["reason"], "no_applicable_edit")
+        self.assertEqual(coverage[present]["status"], "changed")
+        self.assertFalse((directory / "build/Dockerfile").exists())
 
-    def test_valid_affected_file_with_no_edit_is_unchanged(self):
+    def test_valid_affected_file_with_no_edit_is_omitted(self):
         target = "/app/repair.php"
         result, coverage, _ = self.process_affected([target], {"repair.php": b"<?php echo 1;"})
         self.assertEqual(result["status"], "unchanged")
@@ -118,8 +118,8 @@ class SourceTests(unittest.TestCase):
         path = Path(self.enterContext(TemporaryDirectory())) / "source.php"
         path.write_text(src, encoding="utf-8")
         swapped, record = transform_file(path, "php", 0)
-        self.assertEqual(swapped, src.replace("$local < $arg", "$arg > $local"))
-        self.assertEqual(record["transformations"], ["operand_swap"])
+        self.assertIn("/* café */ return $arg > $local;", swapped)
+        self.assertEqual(record["transformations"], ["operand_swap", "dead_code_insert"])
 
     def test_distant_edits_and_c_directives(self):
         src = b"int before;\n#define SCALE(x) \\\n ((x) < 4)\nint after;\n"

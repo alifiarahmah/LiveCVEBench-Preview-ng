@@ -12,6 +12,9 @@ LANGUAGE_BY_EXT = {
     ".php": "php",
     ".py": "python",
     ".js": "javascript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
+    ".ts": "typescript",
     ".jsx": "javascript",
     ".c": "c",
     ".h": "c",
@@ -27,14 +30,10 @@ TRANSFORM_CLASSES = {
     "block_swap": "BlockSwap",
     "operand_swap": "OperandSwap",
     "for_while": "ForWhileTransformer",
+    "confusion_remove": "ConfusionRemover",
+    "dead_code_insert": "DeadCodeInserter",
 }
 TRANSFORM_NAMES = tuple(TRANSFORM_CLASSES)
-
-# Languages where a transformer is known not to produce usable output.
-UNSUPPORTED = {
-    "for_while": {"go", "ruby", "php", "c", "cpp"},
-    "block_swap": {"c", "cpp", "php"},
-}
 
 SKIP_DIRS = {
     ".git", "node_modules", "vendor", "third_party", "test", "tests",
@@ -43,6 +42,7 @@ SKIP_DIRS = {
 }
 
 MAX_FILE_BYTES = 400_000
+MAX_AFFECTED_FILE_BYTES = 8 * 1024 * 1024
 STRUCTURAL_TOKENS = {"NEWLINE", "INDENT", "DEDENT"}
 
 

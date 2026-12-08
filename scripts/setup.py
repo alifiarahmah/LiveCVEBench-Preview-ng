@@ -15,6 +15,7 @@ from natgenbench.transform.languages import NATGEN, PARSER, ROOT  # noqa: E402
 
 
 GRAMMAR_REVISIONS = {
+    "typescript": "48a522a14349b179e0e20c0cf8583ad037e0692d",
     "c": "34f4c7e751f4d661be3e23682fe2631d6615141d",
     "c-sharp": "dd5e59721a5f8dae34604060833902b882023aaf",
     "cpp": "a71474021410973b29bfe99440d57bcd750246b1",
@@ -46,6 +47,8 @@ def compile_grammars(grammars, library):
     objects = []
     for grammar in GRAMMAR_REVISIONS:
         src = grammars / grammar / "src"
+        if grammar == "typescript":
+            src = grammars / grammar / "typescript" / "src"
         sources = [src / "parser.c"]
         for scanner in (src / "scanner.cc", src / "scanner.c"):
             if scanner.is_file():

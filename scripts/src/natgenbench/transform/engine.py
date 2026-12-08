@@ -1,98 +1,131 @@
-"""Apply NatGen transformations to one file and verify the result parses."""
+"""Apply deterministic source edits and verify the resulting program syntax."""
 
 import os
 import random
+from hashlib import sha256
 from pathlib import Path
 
-from .edits import comparison_swap, project_tokens
-from .languages import (
-    MAX_FILE_BYTES, PARSER, SKIP_DIRS, TRANSFORM_CLASSES, TRANSFORM_NAMES, UNSUPPORTED, detect_language,
-)
-from .parser import natgen, parses_cleanly, source_parser
+from .edits import apply_edits, c_macro_names, comparison_sites
+from .languages import MAX_FILE_BYTES, SKIP_DIRS, TRANSFORM_CLASSES, TRANSFORM_NAMES, detect_language
+from .parser import nodes, parse_source
+from .rewrites import branch_swaps, dead_blocks, loop_conversions, simplify_conditionals
+
+
+def parse_errors(root):
+    errors = []
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node.type == "ERROR" or node.is_missing:
+            errors.append((node.type, node.start_byte, node.end_byte))
+        pending.extend(child for child in reversed(node.children) if child.has_error or child.is_missing)
+    return errors
+
+
+def shifted_errors(errors, edits):
+    def offset(pos):
+        return pos + sum(len(value) - (end - start) for start, end, value in edits if end <= pos)
+    return [(kind, offset(start), offset(end)) for kind, start, end in errors]
+
+
+def rewrite_scopes(language, root, data):
+    if not root.has_error:
+        return [root]
+    if language == "c" and any(n.type == "preproc_include" for n in root.named_children):
+        return [node for node in root.named_children if node.type == "function_definition" and not node.has_error]
+    if language == "php":
+        errors = parse_errors(root)
+        if errors and all(kind == "ERROR" and data[start:end] == b"self." for kind, start, end in errors):
+            return [node for node in nodes(root) if node.type == "method_declaration" and not node.has_error]
+    return []
+
+
+def sites(name, language, data, root, macros):
+    if name == "operand_swap":
+        return comparison_sites(language, data, root, macros)
+    if name == "dead_code_insert":
+        return dead_blocks(language, data, root)
+    if name == "block_swap":
+        return branch_swaps(language, root)
+    if name == "for_while":
+        return loop_conversions(language, data, root)
+    if name == "confusion_remove":
+        return simplify_conditionals(language, data, root)
+    raise ValueError(f"Unknown transformation: {name}")
+
+
+def attempt(name, language, data, root, seed):
+    scopes = rewrite_scopes(language, root, data)
+    if not scopes:
+        return None, root, "parse_error"
+    macros = c_macro_names(data) if name == "operand_swap" and language in {"c", "cpp"} else set()
+    candidates = [edit for scope in scopes for edit in sites(name, language, data, scope, macros)]
+    random.Random(seed).shuffle(candidates)
+    errors = parse_errors(root) if root.has_error else []
+    reason = "no_eligible_site"
+    for edit in candidates:
+        candidate = apply_edits(data, edit)
+        if candidate is None:
+            reason = "projection_rejected"
+            continue
+        if candidate.encode() == data:
+            continue
+        parsed = parse_source(language, candidate.encode())
+        if parsed.has_error and parse_errors(parsed) != shifted_errors(errors, edit):
+            reason = "validation_rejected"
+            continue
+        if language == "python":
+            try:
+                compile(candidate, "<natgen>", "exec")
+            except (SyntaxError, ValueError):
+                reason = "validation_rejected"
+                continue
+        return candidate, parsed, "applied"
+    return None, root, reason
 
 
 def transform_once(language, source, transformer_cls, seed):
-    """Build and check one candidate against the original source bytes."""
-    import numpy as np
-
-    class_name = transformer_cls.__name__
-    name = next((name for name, registered in TRANSFORM_CLASSES.items() if registered == class_name), None)
-    if name is None or language in UNSUPPORTED.get(name, set()):
+    name = next((name for name, cls in TRANSFORM_CLASSES.items() if cls == transformer_cls.__name__), None)
+    if name is None:
         return None
-    rng = random.Random(seed)
     data = source.encode()
-    root = source_parser(language).parse_code(data)
-    if name == "operand_swap" and language in {"php", "c", "cpp", "python"}:
-        candidate = comparison_swap(language, data, root, rng)
-    else:
-        np.random.seed(seed)
-        random.seed(seed)
-        transformer = transformer_cls(str(PARSER), language)
-        tokenize = transformer.final_processor
-        original = tokenize(data, root)
-        if isinstance(original, tuple):
-            original = original[0]
-        try:
-            stream, meta = transformer.transform_code(source)
-        except Exception:
-            return None
-        if not meta.get("success"):
-            return None
-        modified = stream.split()
-        candidate = project_tokens(data, root, original, modified)
-        if candidate is not None:
-            # A deletion or insertion at a token boundary can fuse tokens.
-            tokens = tokenize(candidate.encode(), source_parser(language).parse_code(candidate))
-            if isinstance(tokens, tuple):
-                tokens = tokens[0]
-            if [w for token in tokens for w in token.split()] != modified:
-                return None
-    if candidate is None or candidate == source or not parses_cleanly(language, candidate):
-        return None
-    if language == "python":
-        try:
-            compile(candidate, "<natgen>", "exec")
-        except SyntaxError:
-            return None
-    return candidate
+    root = parse_source(language, data)
+    return attempt(name, language, data, root, seed)[0]
 
 
 def transform_file(path, language, seed, transformations=TRANSFORM_NAMES):
-    """Return (transformed_source, record) or (None, None)."""
     transformed, record, _ = transform_file_with_reason(path, language, seed, transformations)
     return transformed, record
 
 
-def transform_file_with_reason(path, language, seed, transformations):
-    """Return the edit and its record, or the reason the file was left alone."""
+def transform_file_with_reason(path, language, seed, transformations, *, attempts=None):
+    if attempts is None:
+        attempts = {}
+    data = path.read_bytes()
     try:
-        original = path.read_bytes().decode("utf-8")
+        original = data.decode("utf-8")
     except UnicodeDecodeError:
+        attempts.update(dict.fromkeys(transformations, "invalid_utf8"))
         return None, None, "invalid_utf8"
-    if not parses_cleanly(language, original):
-        return None, None, "parse_error"
-
-    applied = []
+    root = parse_source(language, data)
+    parse_scope = "clean_functions" if root.has_error else "file"
     current = original
+    applied = []
     for name in transformations:
-        if language in UNSUPPORTED.get(name, set()):
-            continue
-        transformer_cls = getattr(natgen(), TRANSFORM_CLASSES[name])
-        candidate = transform_once(language, current, transformer_cls, seed)
-        if candidate is None:
-            continue
-        current = candidate
-        applied.append(name)
-
-    if not applied or current == original:
-        return None, None, "no_applicable_edit"
-
-    return current, {
-        "file": str(path),
-        "language": language,
-        "transformations": applied,
-        "seed": seed,
-    }, None
+        candidate, root, attempts[name] = attempt(name, language, data, root, seed)
+        if candidate is not None:
+            current = candidate
+            data = current.encode()
+            applied.append(name)
+    if current == original:
+        reason = next((r for r in attempts.values() if r != "no_eligible_site"), "no_applicable_edit")
+        return None, None, reason
+    record = {
+        "file": str(path), "language": language, "transformations": applied, "seed": seed,
+        "parse_scope": parse_scope, "source_sha256": sha256(original.encode()).hexdigest(),
+        "transformed_sha256": sha256(data).hexdigest(),
+    }
+    return current, record, None
 
 
 def candidate_files(root):

@@ -23,6 +23,7 @@ cve-2025-4318:
     - /workspace/packages/codegen-ui-react/lib/utils/constants.ts
 cve-2025-5151:
   profile:
+    rebuild: []
     source_roots: [/app]
     affected_files:
     - /app/backend/tools/analysis_tools.py
@@ -68,11 +69,13 @@ cve-2025-6271:
     - /app/swftools/src/wav2swf.c
 cve-2025-6272:
   profile:
+    rebuild: [cmake, --build, /app/build, --clean-first, --target, wasm3]
     source_roots: [/app]
     affected_files:
     - /app/source/m3_compile.c
 cve-2025-7107:
   profile:
+    rebuild: []
     source_roots: [/app/apps/sim/app/api/files]
     affected_files:
     - /app/apps/sim/app/api/files/parse/route.ts
@@ -398,6 +401,7 @@ cve-2025-58047:
     - /app/node_modules/@plone/volto/src/express-middleware/devproxy.js
 cve-2025-58754:
   profile:
+    rebuild: []
     source_roots: [/app]
     affected_files:
     - /app/node_modules/axios/lib/adapters/http.js
@@ -437,6 +441,7 @@ cve-2025-59430:
     - /app/packages/link/src/Link.ts
 cve-2025-59531:
   profile:
+    rebuild: [go, build, ./util/webhook/]
     source_roots: [/app]
     affected_files:
     - /app/util/webhook/webhook.go

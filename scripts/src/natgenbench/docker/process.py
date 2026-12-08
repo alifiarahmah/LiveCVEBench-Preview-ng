@@ -13,7 +13,7 @@ from ..utils.fs import write_json_atomic
 from ..utils.process import CommandFailed, ConfigurationNeeded, command
 from ..transform import PARSER
 from .overlay import build_overlay, rebuild_instruction
-from .sources import UNAVAILABLE_TARGET_REASONS, report_file, select_sources
+from .sources import OMITTED_REASONS, UNAVAILABLE_TARGET_REASONS, select_sources
 
 
 @contextmanager
@@ -65,20 +65,10 @@ def process_task(plan, profile, directory, args, *, reserve_image=None, phases=N
                 selected = select_sources(
                     docker, container, workdir, directory, profile, coverage,
                 )
-            unavailable = []
-            if affected_files:
-                unavailable = [entry for entry in coverage if entry.get("reason") in UNAVAILABLE_TARGET_REASONS]
-            if unavailable:
-                covered = {entry["file"] for entry in coverage}
-                for path in affected_files:
-                    if path not in covered:
-                        report_file(coverage, path, "skipped", reason="affected_scope_configuration")
-                records = []
-            else:
-                with measure(phases, "transformation"):
-                    records, context, rebuild_needed = build_overlay(
-                        directory, selected, args.seed, args.transform, coverage,
-                    )
+            with measure(phases, "transformation"):
+                records, context, rebuild_needed = build_overlay(
+                    directory, selected, args.seed, args.transform, coverage,
+                )
         finally:
             # Extracted source is staging data. Keep the diff and manifest.
             for path in directory.glob("root-*"):
@@ -93,6 +83,9 @@ def process_task(plan, profile, directory, args, *, reserve_image=None, phases=N
         if affected_files:
             report["affected_files"] = affected_files
         if coverage is not None:
+            for entry in coverage:
+                if "attempts" not in entry:
+                    entry["attempts"] = dict.fromkeys(args.transform, entry.get("reason", "not_attempted"))
             coverage.sort(key=lambda entry: entry["file"])
             write_json_atomic(directory / "coverage.json", coverage)
             counts = Counter(entry["status"] for entry in coverage)
@@ -100,9 +93,16 @@ def process_task(plan, profile, directory, args, *, reserve_image=None, phases=N
             report["coverage_counts"] = {
                 status: counts[status] for status in ("changed", "unchanged", "skipped")
             }
-        if unavailable:
-            details = ", ".join(f"{entry['file']} ({entry['reason']})" for entry in unavailable)
-            return {**report, "status": "configuration-needed", "reason": f"Affected files unavailable: {details}"}
+        if affected_files:
+            blocked = [
+                entry for entry in coverage
+                if entry["status"] != "changed" and entry.get("reason") not in OMITTED_REASONS
+            ]
+            if blocked:
+                details = ", ".join(f"{entry['file']} ({entry['reason']})" for entry in blocked)
+                unavailable = any(entry["reason"] in UNAVAILABLE_TARGET_REASONS for entry in blocked)
+                status = "configuration-needed" if unavailable else "incomplete-coverage"
+                return {**report, "status": status, "reason": f"Incomplete affected-file coverage: {details}"}
         if not records:
             return {**report, "status": "unchanged"}
         if args.transform_only:

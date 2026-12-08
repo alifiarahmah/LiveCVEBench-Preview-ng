@@ -5,9 +5,13 @@ active. The Docker runner uses the same parser and Python packages as
 `scripts/natgen_bench.py transform`, plus PyYAML. Use a Docker builder that shares
 the local Docker image store.
 
-The adapter loads the transformation classes and their tokenizers directly
-from `tools/NatGen/src`. It applies their token changes to the source files and
-checks the result with the local tree-sitter parser.
+The adapter applies five NatGen rewrite families in source byte ranges and
+checks each candidate with the bundled tree-sitter grammar. Run
+`python scripts/setup.py` to rebuild the parser when adding TypeScript support.
+For C sources with preprocessor-dependent syntax, the adapter can edit a
+cleanly parsed function if all surrounding parser diagnostics retain their
+original locations after accounting for the edit. The manifest records this
+as `clean_functions`. Compilation remains a separate check.
 
 ```bash
 source .venv/bin/activate
@@ -31,7 +35,8 @@ python scripts/natgen_bench.py docker --task TASK_DIRECTORY --transform-only
 ```
 
 Omit `--transform-only` to build the derived image. Omit `--task` to process
-the dataset sequentially. The runner defaults to operand swapping. Repeat
+the dataset sequentially. The default order is `block_swap`, `operand_swap`, `for_while`,
+`confusion_remove`, and `dead_code_insert`. Repeat
 `--transform` to choose an explicit sequence, such as
 `--transform operand_swap --transform block_swap`. A parseable transformation
 can still change behavior.
@@ -39,7 +44,7 @@ can still change behavior.
 ## Scan the application repository
 
 For non-CVE tasks outside verified datasets, use `--repository-source` to
-attempt all three transformations throughout the application repository,
+attempt all five transformations throughout the application repository,
 including application tests. Set `source_roots` to the repository directory
 inside the image. Paths such as `/app` come from the image filesystem.
 
@@ -63,7 +68,13 @@ still apply relative to each source root.
 Open `coverage.json` beside the task manifest for the outcome and applied
 transformations of every file the scan found. Unsupported types, large or
 unparseable files, and exclusions have skip reasons. Files with no applicable
-edit are marked unchanged. Only changed files appear in the diff and overlay.
+edit are marked unchanged. Each reviewed path records an outcome for each
+requested family in `attempts`. A family that does not apply to a language or
+file is omitted: the file still counts as covered when another family changes
+it, and a file where no family applies is left unchanged. Only missing or
+excluded reviewed paths block the build. Exact paths opt in to dependency and
+generated directories, subject to explicit exclusions, regular-file checks, and
+an 8 MiB size limit. Only changed files appear in the diff and overlay.
 Repeat `--transform` to override the default set.
 
 ## Configure Docker and rebuilds

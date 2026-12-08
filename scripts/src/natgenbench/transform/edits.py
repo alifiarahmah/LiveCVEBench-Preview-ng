@@ -4,7 +4,7 @@ import difflib
 import re
 
 from .languages import STRUCTURAL_TOKENS
-from .parser import nodes
+from .parser import natgen, nodes
 
 
 def apply_edits(data, edits):
@@ -19,12 +19,11 @@ def apply_edits(data, edits):
     return b"".join([*parts, data[pos:]]).decode()
 
 
-def comparison_swap(language, data, root, rng):
+def comparison_sites(language, data, root, macros):
     operators = {b"<": b">", b">": b"<", b"<=": b">=", b">=": b"<=",
                  b"==": b"==", b"!=": b"!=", b"===": b"===", b"!==": b"!=="}
-    simple = {"integer", "float", "number_literal", "identifier", "variable_name"}
-    macros = c_macro_names(data) if language in {"c", "cpp"} else set()
-    choices = []
+    simple = {"integer", "float", "number_literal", "identifier", "variable_name", "int_literal",
+              "float_literal", "nil", "number", "null", "decimal_integer_literal", "true", "false"}
     for node in nodes(root):
         if node.type not in {"binary_expression", "comparison_operator"}:
             continue
@@ -33,6 +32,10 @@ def comparison_swap(language, data, root, rng):
             continue
         left, op, right = children
         if left.type not in simple or right.type not in simple or op.text not in operators:
+            continue
+        if language in {"cpp", "python", "ruby"} and any(n.type == "identifier" for n in (left, right)):
+            continue
+        if language in {"javascript", "typescript"} and op.text not in {b"===", b"!=="}:
             continue
         if language == "php" and any(n.type == "variable_name" and
                 not re.fullmatch(rb"\$[A-Za-z_]\w*", n.text) for n in (left, right)):
@@ -44,10 +47,14 @@ def comparison_swap(language, data, root, rng):
             # A macro name can also occur outside its definition.
             if ancestor is not None or any(n.text in macros for n in (left, right)):
                 continue
-        choices.append([(left.start_byte, left.end_byte, right.text),
-                        (op.start_byte, op.end_byte, operators[op.text]),
-                        (right.start_byte, right.end_byte, left.text)])
-    return apply_edits(data, rng.choice(choices)) if choices else None
+        replacements = (right.text, operators[op.text], left.text)
+        if language == "go":
+            tokens, _ = natgen().GoProcessor.get_tokens_for_opswap(data, node, left, op, right)
+            if len(tokens) != 3:
+                continue
+            replacements = tuple(token.encode() for token in tokens)
+        yield [(part.start_byte, part.end_byte, value)
+               for part, value in zip((left, op, right), replacements)]
 
 
 def c_macro_names(data):
@@ -69,7 +76,7 @@ def project_tokens(data, root, original, modified):
             spans.append(None)
             continue
         raw = token.encode()
-        if not raw:
+        if not raw.strip():
             continue
         while pos < len(data):
             if pos in comments:

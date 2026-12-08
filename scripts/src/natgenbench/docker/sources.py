@@ -9,7 +9,7 @@ import uuid
 
 from ..utils.process import ConfigurationNeeded
 from ..transform import detect_language
-from ..transform.languages import MAX_FILE_BYTES, SKIP_DIRS
+from ..transform.languages import MAX_AFFECTED_FILE_BYTES, MAX_FILE_BYTES, SKIP_DIRS
 from .profiles import ALWAYS_EXCLUDE_DIRS, container_path
 
 
@@ -23,6 +23,7 @@ REPOSITORY_TEST_DIRS = {"test", "tests"}
 UNAVAILABLE_TARGET_REASONS = {
     "missing_affected_file", "missing_source_root", "profile_exclusion", "default_exclusion", "unsupported_file_kind",
 }
+OMITTED_REASONS = {"no_applicable_edit", "parse_error"}
 
 
 @dataclass
@@ -48,11 +49,13 @@ def source_exclusion(path, root, include_dirs, excluded_dirs, exclude_patterns):
     return None
 
 
-def report_file(coverage, path, status, transformations=(), reason=None):
+def report_file(coverage, path, status, transformations=(), reason=None, attempts=None):
     if coverage is not None:
         entry = {"file": str(path), "status": status, "transformations": list(transformations)}
         if reason is not None:
             entry["reason"] = reason
+        if attempts is not None:
+            entry["attempts"] = attempts
         coverage.append(entry)
 
 
@@ -73,8 +76,6 @@ def source_tree(docker, container, root, destination, profile, coverage):
     excluded_dirs = SKIP_DIRS
     if coverage is not None:
         excluded_dirs = (excluded_dirs - REPOSITORY_TEST_DIRS) | ALWAYS_EXCLUDE_DIRS
-    if targets is not None:
-        excluded_dirs = excluded_dirs - ALWAYS_EXCLUDE_DIRS
     with tempfile.TemporaryFile() as raw:
         if docker("cp", f"{container}:{root}/.", "-", stdout_file=raw, allow_missing=True) is None:
             if targets is None:
@@ -106,7 +107,8 @@ def source_tree(docker, container, root, destination, profile, coverage):
                 if not targeted and not build_marker:
                     continue
                 reason = source_exclusion(
-                    path, root, include_dirs, excluded_dirs, profile.get("exclude", []),
+                    path, root, include_dirs, {".git", ".hg", ".svn"} if targets is not None and targeted else excluded_dirs,
+                    profile.get("exclude", []),
                 )
                 if reason is None and not member.isfile():
                     reason = "unsupported_file_kind"
@@ -121,7 +123,8 @@ def source_tree(docker, container, root, destination, profile, coverage):
                 if not detect_language(path):
                     report_file(coverage, image_path, "skipped", reason="unsupported_extension")
                     continue
-                if member.size > MAX_FILE_BYTES:
+                limit = MAX_AFFECTED_FILE_BYTES if targets is not None else MAX_FILE_BYTES
+                if member.size > limit:
                     report_file(coverage, image_path, "skipped", reason="file_too_large")
                     continue
                 if path in metadata:
