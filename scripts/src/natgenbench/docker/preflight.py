@@ -13,6 +13,7 @@ from ..config import DEFAULT_TEST_TIMEOUT_SEC, TASK_ERRORS
 from ..tasks import COMPOSE, TEST_RUNNER, TESTS
 from ..utils.fs import load_mapping
 from ..utils.process import CommandFailed, ConfigurationNeeded, command
+from .compose import isolate_networks
 
 
 MODULES = {"test_func.py": "passed", "test_vuln.py": "assertion_failed"}
@@ -61,10 +62,7 @@ def preflight_compose(staged_task, work):
         service.pop("ports", None)
         if not str(service.get("container_name", "")).startswith(CLIENT_NAME):
             service.pop("container_name", None)
-    networks = config.setdefault("networks", {})
-    networks.setdefault("default", {})
-    for settings in networks.values():
-        settings["internal"] = True
+    isolate_networks(config)
     compose_file = work / COMPOSE
     compose_file.write_text(yaml.safe_dump(config), encoding="utf-8")
     return compose_file

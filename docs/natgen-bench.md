@@ -153,6 +153,13 @@ a fresh project. Terminal-Bench copies the bundled tests into that project
 after OpenCode finishes. Preflight results are in `manifest.json` and the host
 log is `natgen/<task-id>/preflight.log`.
 
+Trials run on internal Compose networks as well: neither the OpenCode phase nor
+grading has internet egress, while client-to-service traffic and the host-side
+model calls are unaffected. Agents cannot download patches, advisories, or
+graded inputs, or install packages from public registries, so task images must
+already carry the tools the agent needs. Containers can still reach services
+bound to the Docker host itself.
+
 `--docker-prefix PREFIX` names Docker image repositories and Terminal-Bench run
 IDs after the run's owner, so images and containers are identifiable on a shared
 server. Images become `PREFIX:<task>-<uuid>-<role>`; containers embed it as

@@ -107,9 +107,18 @@ def compose_config(task):
     return staged, files
 
 
+def isolate_networks(config):
+    networks = config.setdefault("networks", {})
+    networks.setdefault("default", {})
+    for settings in networks.values():
+        settings["internal"] = True
+    return config
+
+
 def prepare_task(task, profiles, run, reserve_image):
     verify_task_inputs(task)
     compose, files = compose_config(task)
+    isolate_networks(compose)
     raw = profiles.get(task.name)
     image_fields = {key: raw[key] for key in ("image", "service") if key in raw} if isinstance(raw, dict) else {}
     if image_fields.get("service", "client") != "client":
