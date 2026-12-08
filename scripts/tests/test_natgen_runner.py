@@ -24,8 +24,10 @@ class RunnerTests(unittest.TestCase):
         self.enterContext(patch.object(runner, "ensure_test_tools"))
         self.enterContext(patch.object(runner, "task_image_scope", return_value=nullcontext()))
         self.enterContext(patch.object(runner, "prepare_task", side_effect=self.prepare_task))
-        self.enterContext(patch.object(runner, "stage_task", side_effect=lambda task, path, *_: path.mkdir()))
-        self.enterContext(patch.object(runner, "stage_transformed", side_effect=lambda task, source, path: path.mkdir()))
+        self.enterContext(patch.object(runner, "stage_task", side_effect=lambda task, path, *_: path.mkdir(parents=True)))
+        self.enterContext(patch.object(
+            runner, "stage_transformed", side_effect=lambda task, source, path: path.mkdir(parents=True)
+        ))
         self.enterContext(patch.object(runner, "transform_task", side_effect=lambda *args, **kwargs: {
             "status": "validated",
         }))
@@ -166,15 +168,23 @@ class RunnerTests(unittest.TestCase):
         def complete_trial(command, log, **kwargs):
             model = command[command.index("--model") + 1]
             output = Path(command[command.index("--output-path") + 1])
-            directory = output / command[command.index("--run-id") + 1]
-            directory.mkdir()
-            runner.write_json_atomic(directory / "results.json", {"results": [{
-                "task_id": self.task.name, "is_resolved": True, "parser_results": {"test": "passed"},
-            }]})
-            runner.write_json_atomic(directory / "run_metadata.json", {
+            run_id = command[command.index("--run-id") + 1]
+            directory = output / run_id
+            trial = directory / self.task.name / f"{self.task.name}.1-of-1.{run_id}"
+            trial.mkdir(parents=True)
+            metadata = {
                 "start_time": "2026-01-01T00:00:00+00:00",
                 "end_time": f"2026-01-01T00:00:0{models.index(model) + 1}+00:00",
-            })
+                "dataset_size": 1, "task_ids": [self.task.name],
+            }
+            results = {"results": [{
+                "task_id": self.task.name, "trial_name": f"{self.task.name}.1-of-1.{run_id}",
+                "is_resolved": True, "parser_results": {"test": "passed"},
+            }]}
+            runner.write_json_atomic(directory / "results.json", results)
+            runner.write_json_atomic(directory / "run_metadata.json", metadata)
+            runner.write_json_atomic(trial / "results.json", results)
+            runner.write_json_atomic(trial / "run_metadata.json", metadata)
             return 0
 
         args = ["--dataset", str(self.task.path), "--run-dir", str(self.run), "--repository-source",

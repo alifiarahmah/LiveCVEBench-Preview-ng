@@ -138,12 +138,12 @@ Applies NatGen to a source tree, no Docker.
 
 ```
 runs/natgen-bench/<run>/
+  results.json  run_metadata.json  run.log
   summary.md  results.csv  time.csv  docker.log
-  tasks/<cve>/done.json
-  tasks/<cve>/baseline/<cve>/          # staged Terminal-Bench dataset
-  tasks/<cve>/baseline/<model>/        # panes/ sessions/ commands.txt results.json
-  tasks/<cve>/baseline/<model>.log     # console log
-  tasks/<cve>/natgen/...               # same shape
+  <cve>/done.json
+  <cve>/<cve>.1-of-1.baseline-<model>/   # panes/ sessions/ commands.txt results.json run_metadata.json
+  <cve>/<cve>.1-of-1.natgen-<model>/     # same shape
+  staging/<cve>/{baseline,natgen,tb}/    # staged datasets and TB scratch, removed when the task finishes
   natgen/<cve>/manifest.json  changes.diff  coverage.json
   preparation/<cve>.log
 ```

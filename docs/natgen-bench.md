@@ -201,11 +201,13 @@ exit status after the driver writes the reports. A selection with zero runnable
 tasks also exits nonzero.
 
 The summary links to raw Terminal-Bench results and NatGen manifests. Each
-task's trial artifacts live under `tasks/<task-id>/<stage>/<model>/`, next to
-the staged dataset in `tasks/<task-id>/<stage>/<task-id>/`. That directory holds
-`panes/`, `sessions/`, `commands.txt`, `results.json`, and the console log at
-`tasks/<task-id>/<stage>/<model>.log`. NatGen diffs and coverage reports are
-under `natgen/<task-id>/`.
+task's trial artifacts live under `<task-id>/<task-id>.1-of-1.<stage>-<model>/`
+at the run root, holding `panes/`, `sessions/`, `commands.txt`, `results.json`,
+and `run_metadata.json`. Console output for every invocation is appended to
+`run.log`, and the merged Terminal-Bench aggregate is `results.json` with its
+`run_metadata.json` beside it. Staged datasets and the Terminal-Bench scratch
+directory live under `staging/<task-id>/` and are removed once the task
+finishes. NatGen diffs and coverage reports are under `natgen/<task-id>/`.
 
 The runner refreshes `time.csv` after each task and on exit. Each task/model row
 shows baseline TB time, shared NatGen preparation time, and variant TB time in

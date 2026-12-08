@@ -10,12 +10,12 @@ from signal import SIGINT
 import subprocess
 import sys
 
-from .utils.fs import write_json_atomic
+from .utils.fs import read_json, write_json_atomic
 from .utils.process import ConfigurationNeeded, stream_command
 from . import layout, timing
 from .config import (
     COMPARISONS, COMPLETED, DEFAULT_AGENT_TIMEOUT_SEC, DEFAULT_TEST_TIMEOUT_SEC, MODELS,
-    OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, model_id, trial_run_id,
+    OPENCODE_VERSION, ROOT, TASK_ERRORS, TB_VERSION, model_id,
 )
 from .docker import cache
 from .docker.compose import prepare_task
@@ -34,15 +34,16 @@ class BenchRun:
     error: str = ""
 
 
-def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_ids, live_output=False,
-              agent_timeout_sec=DEFAULT_AGENT_TIMEOUT_SEC, test_timeout_sec=DEFAULT_TEST_TIMEOUT_SEC):
+def benchmark(tb, stage, task, model, dataset, scratch, run, api_key, *, run_id, task_ids, docker_prefix="",
+              live_output=False, agent_timeout_sec=DEFAULT_AGENT_TIMEOUT_SEC,
+              test_timeout_sec=DEFAULT_TEST_TIMEOUT_SEC):
     tasks = set(task_ids)
     if not tasks:
         print(f"{stage} {model}: no eligible tasks", flush=True)
         return BenchRun()
 
-    raw = output_dir / run_id / "results.json"
-    console_log = output_dir / f"{run_id}.log"
+    raw = scratch / run_id / "results.json"
+    console_log = layout.run_log(run)
     if live_output:
         print(f"\n{', '.join(sorted(tasks))} · {stage} · {model}", flush=True)
     else:
@@ -51,7 +52,7 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
         str(tb), "run", "--dataset-path", str(dataset),
         "--agent", "opencode",
         "--model", model_id(model), "--agent-kwarg", f"version={OPENCODE_VERSION}",
-        "--n-concurrent", "1", "--n-attempts", "1", "--output-path", str(output_dir),
+        "--n-concurrent", "1", "--n-attempts", "1", "--output-path", str(scratch),
         "--global-agent-timeout-sec", str(agent_timeout_sec), "--global-test-timeout-sec", str(test_timeout_sec),
         # The driver owns image cleanup. Terminal-Bench still stops the trial containers.
         "--run-id", run_id, "--no-upload-results", "--no-rebuild", "--no-cleanup",
@@ -60,7 +61,9 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
         command.extend(("--task-id", task_id))
     try:
         env = {**os.environ, "OPENROUTER_API_KEY": api_key}
-        with console_log.open("wb") as log:
+        with console_log.open("ab") as log:
+            log.write(f"\n=== {task.name} · {stage} · {model} · {run_id} ===\n".encode())
+            log.flush()
             if live_output:
                 returncode = stream_command(command, log, env=env)
             else:
@@ -70,6 +73,7 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
         error = f"Terminal-Bench exited {returncode}" if returncode else ""
         if raw.is_file():
             results = read_results(raw, tasks)
+            harvest(run, task.name, stage, model, docker_prefix, scratch, run_id, raw)
         else:
             error = f"{error or 'Terminal-Bench finished'} without writing results.json"
             results = dict.fromkeys(sorted(tasks), "missing_result")
@@ -77,25 +81,75 @@ def benchmark(tb, stage, model, dataset, output_dir, api_key, *, run_id, task_id
         error = str(exc)
         results = dict.fromkeys(sorted(tasks), "missing_result")
 
+    path = layout.trial_results(run, task.name, stage, model, docker_prefix)
     completed = sum(status in COMPLETED for status in results.values())
     if not live_output or completed < len(tasks) or error:
         passed = sum(status == "passed" for status in results.values())
         print(f"{stage} {model}: {passed}/{completed} resolved, {len(tasks) - completed} missing or errored", flush=True)
-        print(f"  Results: {raw}" if raw.is_file() else f"  Results unavailable. See: {console_log}", flush=True)
+        print(f"  Results: {path}" if path.is_file() else f"  Results unavailable. See: {console_log}", flush=True)
     if error:
         print(f"  Run issue: {error}", flush=True)
-    return BenchRun(results, raw if raw.is_file() else None, error)
+    return BenchRun(results, path if path.is_file() else None, error)
+
+
+def harvest(run, task_name, stage, model, docker_prefix, scratch, run_id, raw):
+    scratch_run = scratch / run_id
+    target = layout.trial_dir(run, task_name, stage, model, docker_prefix)
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(scratch_run / task_name / f"{task_name}.1-of-1.{run_id}"), target)
+    shutil.move(str(scratch_run / "run_metadata.json"), target / "run_metadata.json")
+    merge_results(run, raw)
+    merge_metadata(run, target / "run_metadata.json", model)
+    shutil.rmtree(scratch_run, ignore_errors=True)
+
+
+def merge_results(run, raw):
+    merged = read_json(layout.results_json(run))
+    trials = {trial.get("trial_name"): trial for trial in merged.get("results", []) if isinstance(trial, dict)}
+    for trial in read_json(raw).get("results", []):
+        if isinstance(trial, dict):
+            trials[trial.get("trial_name")] = trial
+    results = list(trials.values())
+    resolved = [trial["task_id"] for trial in results if trial.get("is_resolved")]
+    unresolved = [trial["task_id"] for trial in results if not trial.get("is_resolved")]
+    write_json_atomic(layout.results_json(run), {
+        "accuracy": len(resolved) / len(results) if results else 0.0,
+        "id": run.name,
+        "n_resolved": len(resolved),
+        "n_unresolved": len(unresolved),
+        "pass_at_k": {},
+        "resolved_ids": resolved,
+        "results": results,
+        "unresolved_ids": unresolved,
+    })
+
+
+def merge_metadata(run, path, model):
+    merged = read_json(layout.run_metadata(run))
+    current = read_json(path)
+    starts = [value for value in (merged.get("start_time"), current.get("start_time")) if value]
+    ends = [value for value in (merged.get("end_time"), current.get("end_time")) if value]
+    task_ids = sorted({*merged.get("task_ids", []), *current.get("task_ids", [])})
+    write_json_atomic(layout.run_metadata(run), {
+        "start_time": min(starts, default=None),
+        "end_time": max(ends, default=None),
+        "task_ids": task_ids,
+        "dataset_size": len(task_ids),
+        "models": sorted({*merged.get("models", []), model_id(model)}),
+    })
 
 
 def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix="", *, agent_timeout_sec, test_timeout_sec):
     grades = {}
-    stage_dir = layout.stage_dir(run, task.name, stage)
     for model, aggregate in runs.items():
         docker_health(layout.docker_log(run))
         try:
             result = benchmark(
-                tb, stage, model, stage_dir, stage_dir, api_key,
-                run_id=trial_run_id(model, docker_prefix), task_ids=[task.name], live_output=True,
+                tb, stage, task, model, layout.stage_dir(run, task.name, stage), layout.tb_scratch(run, task.name),
+                run, api_key, run_id=layout.stage_run_id(stage, model, docker_prefix), task_ids=[task.name],
+                docker_prefix=docker_prefix, live_output=True,
                 agent_timeout_sec=agent_timeout_sec, test_timeout_sec=test_timeout_sec,
             )
         except KeyboardInterrupt:
@@ -105,6 +159,7 @@ def evaluate_stage(tb, stage, task, run, api_key, runs, docker_prefix="", *, age
             raise ConfigurationNeeded(f"Docker became unavailable: {result.error}")
         grades[model] = result.results.get(task.name, "missing_result")
         aggregate.results[task.name] = grades[model]
+        aggregate.path = aggregate.path or result.path
         aggregate.error = aggregate.error or result.error
     return grades
 
@@ -129,6 +184,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
                     if grade is not None:
                         aggregate.results[task.name] = grade
             print(f"{task.name}: resumed from {done_file}", flush=True)
+            shutil.rmtree(layout.staging_dir(run, task.name), ignore_errors=True)
             return
 
         done_file.unlink(missing_ok=True)
@@ -202,6 +258,7 @@ def run_task(tb, task, profiles, run, api_key, baseline, transformed, saved, *, 
         record["transform"] = task.transform
         if checkpoint_complete(record, transformed, do_baseline):
             write_task_state(done_file, record)
+            shutil.rmtree(layout.staging_dir(run, task.name), ignore_errors=True)
 
 
 def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
@@ -254,7 +311,7 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
             for model in models:
                 merged = {}
                 for name in sorted(names):
-                    path = layout.trial_results(reuse_baseline, name, "baseline", model, prefix)
+                    path = baseline_results_path(reuse_baseline, name, model, prefix)
                     merged.update(timing.reused_baseline_times(path))
                 reused_times[model_id(model)] = merged
         for name, saved in checkpoints.items():
@@ -285,7 +342,7 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
         for runs in (baseline, transformed):
             for result in runs.values():
                 if result.path is None and result.results:
-                    result.path = run / "tasks"
+                    result.path = run / "results.json"
         write_reports(run, tasks, baseline, transformed, models, natgen_only=natgen_only, interrupted=interrupted)
         timing.regenerate(run, docker_prefix=docker_prefix)
 
@@ -305,11 +362,17 @@ def execute(tb, tasks, profiles, run, api_key, *, fixture=False, models=MODELS,
 
 def reused_baseline_prefix(run_dir, task_names):
     done = next(
-        (load_done(layout.checkpoint(run_dir, name)) for name in sorted(task_names)
-         if layout.checkpoint(run_dir, name).is_file()),
+        (load_done(path) for name in sorted(task_names)
+         for path in (layout.checkpoint(run_dir, name), layout.legacy_checkpoint(run_dir, name))
+         if path.is_file()),
         None,
     )
     return done.get("docker_prefix", "") if isinstance(done, dict) else ""
+
+
+def baseline_results_path(run_dir, task, model, docker_prefix=""):
+    path = layout.trial_results(run_dir, task, "baseline", model, docker_prefix)
+    return path if path.is_file() else layout.legacy_trial_results(run_dir, task, "baseline", model, docker_prefix)
 
 
 def load_baseline_results(run_dir, models, task_names, docker_prefix=""):
@@ -319,7 +382,7 @@ def load_baseline_results(run_dir, models, task_names, docker_prefix=""):
         merged = {}
         paths = []
         for task in sorted(task_names):
-            path = layout.trial_results(run_dir, task, "baseline", model, docker_prefix)
+            path = baseline_results_path(run_dir, task, model, docker_prefix)
             if not path.is_file():
                 raise ConfigurationNeeded(f"Baseline results not found: {path}")
             raw = json.loads(path.read_text())

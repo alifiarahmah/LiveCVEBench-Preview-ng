@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 from tempfile import NamedTemporaryFile
 
+from . import layout
 from .config import trial_run_id
 from .utils.fs import read_json
 
@@ -44,7 +45,9 @@ def elapsed(start, end):
 
 
 def tb_times(run, stage, model, task, docker_prefix=""):
-    path = run / "tasks" / task / stage / trial_run_id(model, docker_prefix) / "run_metadata.json"
+    path = layout.trial_metadata(run, task, stage, model, docker_prefix)
+    if not path.is_file():
+        path = layout.legacy_trial_metadata(run, task, stage, model, docker_prefix)
     if not path.is_file():
         legacy = run / "terminal-bench"
         suffix = f"-{stage}-{trial_run_id(model)}-{task}"
@@ -58,7 +61,10 @@ def tb_times(run, stage, model, task, docker_prefix=""):
 
 def reused_baseline_times(path):
     """A reused batch has one TB run for several tasks. Use each trial's own interval."""
-    metadata = read_record(path.parent / "run_metadata.json")
+    try:
+        metadata = read_record(path.parent / "run_metadata.json")
+    except (OSError, ValueError):
+        metadata = {}
     tasks = metadata.get("task_ids")
     if metadata.get("dataset_size") == 1 and isinstance(tasks, list) and len(tasks) == 1:
         return {tasks[0]: elapsed(timestamp(metadata.get("start_time")), timestamp(metadata.get("end_time")))}
@@ -167,7 +173,8 @@ def regenerate(run, *, docker_prefix=""):
                 if path not in reused_files:
                     reused_files[path] = reused_baseline_times(path)
                 reused[row["model"]] = reused_files[path]
-        checkpoint = read_record(run / "tasks" / task / "done.json")
+        checkpoint = layout.checkpoint(run, task)
+        checkpoint = read_record(checkpoint if checkpoint.is_file() else layout.legacy_checkpoint(run, task))
         transform = checkpoint.get("transform") or read_record(run / "natgen" / task / "manifest.json")
         status = rows[0]["natgen_status"]
         if status == "not_run":
