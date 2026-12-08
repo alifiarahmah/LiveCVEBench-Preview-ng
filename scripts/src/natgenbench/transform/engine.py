@@ -8,7 +8,7 @@ from pathlib import Path
 from .edits import apply_edits, c_macro_names, comparison_sites
 from .languages import MAX_FILE_BYTES, SKIP_DIRS, TRANSFORM_CLASSES, TRANSFORM_NAMES, detect_language
 from .parser import nodes, parse_source
-from .rewrites import branch_swaps, dead_blocks, loop_conversions, simplify_conditionals
+from .rewrites import branch_swaps, loop_conversions, simplify_conditionals
 
 
 def parse_errors(root):

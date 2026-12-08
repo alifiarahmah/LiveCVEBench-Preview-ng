@@ -119,7 +119,7 @@ class SourceTests(unittest.TestCase):
         path.write_text(src, encoding="utf-8")
         swapped, record = transform_file(path, "php", 0)
         self.assertIn("/* café */ return $arg > $local;", swapped)
-        self.assertEqual(record["transformations"], ["operand_swap", "dead_code_insert"])
+        self.assertEqual(record["transformations"], ["operand_swap"])
 
     def test_distant_edits_and_c_directives(self):
         src = b"int before;\n#define SCALE(x) \\\n ((x) < 4)\nint after;\n"

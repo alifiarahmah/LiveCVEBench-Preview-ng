@@ -31,7 +31,6 @@ TRANSFORM_CLASSES = {
     "operand_swap": "OperandSwap",
     "for_while": "ForWhileTransformer",
     "confusion_remove": "ConfusionRemover",
-    "dead_code_insert": "DeadCodeInserter",
 }
 TRANSFORM_NAMES = tuple(TRANSFORM_CLASSES)
 

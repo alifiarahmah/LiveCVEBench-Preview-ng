@@ -39,7 +39,7 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--transform", action="append", choices=TRANSFORM_NAMES,
-        help="Repeat to select transforms; defaults to all five rewrite families",
+        help="Repeat to select transforms; defaults to all four rewrite families",
     )
     parser.add_argument("--build-timeout", type=int, default=1800, metavar="SECONDS")
     parser.add_argument("--smoke-timeout", type=int, default=60, metavar="SECONDS")

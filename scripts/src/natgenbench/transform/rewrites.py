@@ -134,36 +134,3 @@ def simplify_conditionals(language, data, root):
             continue
         yield [replace(node, b"{ if (" + condition.text + b") { return " + yes.text
                        + b"; } else { return " + no.text + b"; } }")]
-
-
-def dead_blocks(language, data, root):
-    newline = b"\r\n" if b"\r\n" in data else b"\n"
-    for node in nodes(root):
-        if language == "ruby" and node.parent and node.parent.type == "body_statement":
-            if node.type in {"return", "call", "if", "assignment"}:
-                yield [(node.start_byte, node.start_byte, b"if false then nil end; ")]
-            continue
-        if node.type not in {"return_statement", "if_statement", "while_statement", "for_statement",
-                             "expression_statement", "echo_statement", "throw_statement", "raise_statement"}:
-            continue
-        parent = node.parent
-        if not parent or (parent.type not in BRACED and not (language == "php" and parent.type == "program")):
-            continue
-        if node.type == "expression_statement" and node.named_children and node.named_children[0].type in {
-            "string", "string_literal", "concatenated_string"
-        }:
-            continue
-        start = node.start_byte
-        indent = data[data.rfind(b"\n", 0, start) + 1:start]
-        if language == "python":
-            if indent.strip() or parent.start_point[0] == parent.parent.start_point[0]:
-                continue
-            snippet = b"if False: pass"
-        elif language == "go":
-            snippet = b"if 0 != 0 {};"
-        elif language in PAREN_LANGUAGES:
-            snippet = b"if (0) {}" if language in {"c", "cpp", "php"} else b"if (false) {}"
-        else:
-            continue
-        suffix = b" " if indent.strip() else newline + indent
-        yield [(start, start, snippet + suffix)]
