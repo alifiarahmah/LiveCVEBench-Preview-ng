@@ -1,0 +1,24 @@
+--- a/terminal_bench/handlers/trial_handler.py
++++ b/terminal_bench/handlers/trial_handler.py
+@@ -1,4 +1,6 @@
+ import json
++import os
++import re
+ from enum import Enum
+ from pathlib import Path
+ 
+@@ -267,7 +269,13 @@
+ 
+     @property
+     def client_container_name(self) -> str:
+-        return self.trial_name.replace(".", "-")
++        name = self.trial_name.replace(".", "-")
++        owner = os.environ.get("TB_CONTAINER_OWNER")
++        if not owner:
++            return name
++        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", owner):
++            raise ValueError("TB_CONTAINER_OWNER must be a valid Docker Compose project prefix")
++        return f"{owner}-{name}"
+ 
+     @property
+     def client_image_name(self) -> str:
